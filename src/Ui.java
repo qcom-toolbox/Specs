@@ -193,6 +193,22 @@ final class Ui {
             return new Art(known ? large(logo) : null, glyph);
         }
 
+        /** The logo of the first maker that has one, otherwise the drawing. */
+        static Art maker(Glyph glyph, String... names) {
+            for (String name : names) {
+                String icon = Logos.maker(name);
+                if (icon == null) {
+                    continue;
+                }
+                java.net.URL large = Ui.class.getResource("/icon/large/" + icon + ".png");
+                java.net.URL url = large != null ? large : Ui.class.getResource("/icon/" + icon + " 128x128.png");
+                if (url != null) {
+                    return new Art(LARGE.computeIfAbsent(icon, k -> new ImageIcon(url)), glyph);
+                }
+            }
+            return new Art(null, glyph);
+        }
+
         private static final Map<String, ImageIcon> LARGE = new HashMap<>();
 
         /** The same logo with more pixels, where there is one. */

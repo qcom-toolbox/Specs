@@ -46,9 +46,9 @@ public class InfoPanel {
         } else if (osName.contains("mac")) {
             return getMacOsIconPath(osVersion);
         } else if (osName.contains("unix") || osName.contains("linux")) {
-            return getLinuxOsIconPath(Specs.getOperatingSystemVersion());
+            return "/icon/" + Logos.linux(Specs.getOperatingSystemVersion()) + " 128x128.png";
         } else if (osName.contains("bsd")) {
-            return getBSDOsIconPath(Specs.getOperatingSystemVersion());
+            return "/icon/" + Logos.bsd(Specs.getOperatingSystemVersion()) + " 128x128.png";
         } else {
             return "/icon/Unknown 128x128.png";
         }
@@ -77,62 +77,12 @@ public class InfoPanel {
         return "/icon/Apple Mac OS 128x128.png";
     }
 
-    // Get Linux OS icon path based on the version
-    private static String getLinuxOsIconPath(String osVersion) {
-        if (osVersion.toLowerCase().contains("ubuntu")) return "/icon/Ubuntu Linux 128x128.png";
-        if (osVersion.toLowerCase().contains("debian")) return "/icon/Debian Linux 128x128.png";
-        if (osVersion.toLowerCase().contains("fedora")) return "/icon/Fedora Linux 128x128.png";
-        if (osVersion.toLowerCase().contains("arch")) return "/icon/Arch Linux 128x128.png";
-        if (osVersion.toLowerCase().contains("gentoo")) return "/icon/Gentoo Linux 128x128.png";
-        if (osVersion.toLowerCase().contains("pop")) return "/icon/POP OS Linux 128x128.png";
-        if (osVersion.toLowerCase().contains("mint")) return "/icon/Linux Mint 128x128.png";
-        if (osVersion.toLowerCase().contains("zorin")) return "/icon/Zorin OS Linux 128x128.png";
-        if (osVersion.toLowerCase().contains("manjaro")) return "/icon/Manjaro Linux 128x128.png";
-        if (osVersion.toLowerCase().contains("elementary")) return "/icon/Elementary OS Linux 128x128.png";
-        if (osVersion.toLowerCase().contains("nix")) return "/icon/Nix OS Linux 128x128.png";
-        if (osVersion.toLowerCase().contains("kali")) return "/icon/Kali Linux 128x128.png";
-        if (osVersion.toLowerCase().contains("red")) return "/icon/Red Hat Linux 128x128.png";
-        if (osVersion.toLowerCase().contains("hat")) return "/icon/Red Hat Linux 128x128.png";
-        if (osVersion.toLowerCase().contains("suse")) return "/icon/Open Suse 128x128.png";
-        if (osVersion.toLowerCase().contains("deepin")) return "/icon/Deepin Linux 128x128.png";
-        if (osVersion.toLowerCase().contains("slackware")) return "/icon/Slackware Linux 128x128.png";
-        if (osVersion.toLowerCase().contains("aosc")) return "/icon/AOSC OS Linux 128x128.png";
-        return "/icon/GNU Linux 128x128.png";
+    private static ImageIcon named(String name) {
+        return loadIcon("/icon/" + name + " 128x128.png");
     }
 
-    private static String getBSDOsIconPath(String osVersion) {
-        if (osVersion.toLowerCase().contains("free")) return "/icon/Free BSD 128x128.png";
-        if (osVersion.toLowerCase().contains("net")) return "/icon/Net BSD 128x128.png";
-        if (osVersion.toLowerCase().contains("open")) return "/icon/Open BSD 128x128.png";
-        if (osVersion.toLowerCase().contains("ghost")) return "/icon/Ghost BSD 128x128.png";
-        return "/icon/BSD 128x128.png";
-    }
-
-    // Method to get the CPU icon
     public static ImageIcon getCpuIcon(String cpuInfo) {
-        cpuInfo = cpuInfo.toLowerCase();
-        String iconPath;
-
-        if (cpuInfo.contains("intel")) {
-            iconPath = "/icon/Intel CPU 128x128.png";
-        } else if (cpuInfo.contains("ryzen")) {
-            iconPath = "/icon/AMD Ryzen 128x128.png";
-        } else if (cpuInfo.contains("amd")) {
-            iconPath = "/icon/AMD 128x128.png";
-        } else if (cpuInfo.contains("apple")) {
-            iconPath = "/icon/Apple CPU 128x128.png";
-        } else if (cpuInfo.contains("arm")) {
-            iconPath = "/icon/ARM 128x128.png";
-        } else if (cpuInfo.contains("mediatek")) {
-            iconPath = "/icon/Mediatek 128x128.png";
-        } else if (cpuInfo.contains("snapdragon")) {
-            iconPath = "/icon/Snapdragon 128x128.png";
-        } else {
-            // Logo inconnu si aucun CPU reconnu
-            iconPath = "/icon/Unknown CPU 128x128.png";
-        }
-
-        return loadIcon(iconPath);
+        return named(Logos.cpu(cpuInfo));
     }
 
     // Method to get the RAM icon
@@ -140,45 +90,8 @@ public class InfoPanel {
         return loadIcon("/icon/RAM 128x128.png");
     }
 
-    // Method to get the GPU icon
     public static ImageIcon getGpuIcon(String gpuInfo) {
-        String iconPath;
-        if (gpuInfo.toLowerCase().contains("arc")) {
-            iconPath = "/icon/Intel ARC 128x128.png";
-        } else if (gpuInfo.toLowerCase().contains("intel")) {
-            iconPath = "/icon/Intel GPU 128x128.png";
-        } else if (gpuInfo.toLowerCase().contains("amd")) {
-            iconPath = "/icon/AMD Radeon 128x128.png";
-        } else if (gpuInfo.toLowerCase().contains("force")) {
-            iconPath = "/icon/Nvidia 128x128.png";
-        } else if (gpuInfo.toLowerCase().contains("nvidia")) {
-            iconPath = "/icon/Nvidia 128x128.png";
-        } else if (gpuInfo.toLowerCase().contains("ati")) {
-            iconPath = "/icon/ATI Graphics 128x128.png";
-        } else if (gpuInfo.toLowerCase().contains("radeon")) {
-            iconPath = "/icon/AMD Radeon 128x128.png";
-        } else if (gpuInfo.toLowerCase().contains("apple")) {
-            iconPath = "/icon/Apple GPU 128x128.png";
-        } else if (gpuInfo.toLowerCase().contains("arm")) {
-            iconPath = "/icon/ARM 128x128.png";
-        } else if (gpuInfo.toLowerCase().contains("mali")) {
-            iconPath = "/icon/Mali 128x128.png";
-        } else if (gpuInfo.toLowerCase().contains("helio")) {
-            iconPath = "/icon/Helio 128x128.png";
-        } else if (gpuInfo.toLowerCase().contains("adreno")) {
-            iconPath = "/icon/Adreno 128x128.png";
-        } else if (gpuInfo.toLowerCase().contains("vmware")) {
-            iconPath = "/icon/VM Ware 128x128.png";
-        } else if (gpuInfo.toLowerCase().contains("virtual")) {
-                iconPath = "/icon/Virtual Machine 128x128.png";
-        } else if (gpuInfo.toLowerCase().contains("vm")) {
-            iconPath = "/icon/Virtual Machine 128x128.png";
-        } else if (gpuInfo.toLowerCase().contains("hd")) {
-            iconPath = "/icon/Intel GPU 128x128.png";
-        } else {
-            iconPath = "/icon/Unknown GPU 128x128.png";
-        }
-        return loadIcon(iconPath);
+        return named(Logos.gpu(gpuInfo));
     }
 
     /** One box of the classic view, laid out as it was in version 2.0.1. */

@@ -114,6 +114,10 @@ mvn package
 
 This makes `target/Specs.jar`. Specs-API is included in `lib/repo`. To use a newer one, build it, replace the jar there and delete `~/.m2/repository/com/qcom-toolbox/specs-api`.
 
+# Licence :
+
+GNU General Public License v3.0. See [LICENSE](LICENSE) and [THIRD-PARTY-LICENSES](THIRD-PARTY-LICENSES).
+
 ## Star History
 
 <a href="https://www.star-history.com/?repos=qcom-toolbox%2FSpecs&type=date&legend=top-left">

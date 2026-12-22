@@ -201,7 +201,7 @@ final class Part {
         String makers = modules.stream().map(m -> m.manufacturer).filter(java.util.Objects::nonNull).distinct()
                 .collect(Collectors.joining(", "));
         Part p = new Part("memory", "Memory", (total == null ? "Memory" : gigabytes(total)) + (type == null ? "" : " " + type),
-                Ui.dots(sizes, known(Specs.getRamSpeed()), makers), new Ui.Art(null, Glyph.MEMORY), sections);
+                Ui.dots(sizes, known(Specs.getRamSpeed()), makers), Ui.Art.maker(Glyph.MEMORY, modules.isEmpty() ? null : modules.get(0).manufacturer), sections);
         p.value = () -> percentUsed();
         p.detail = () -> Specs.live().memoryUsed == null ? null : Report.bytes(Specs.live().memoryUsed) + " in use";
         p.graph = "memory";
@@ -239,7 +239,7 @@ final class Part {
         Part p = new Part("storage", "Storage", name,
                 Ui.dots(drives.size() == 1 && total > 0 ? Report.driveBytes(total) : null, kinds,
                         hw.volumes.isEmpty() ? null : Report.bytes(free) + " free"),
-                new Ui.Art(null, Glyph.STORAGE), sections);
+                drives.size() == 1 ? Ui.Art.maker(Glyph.STORAGE, drives.get(0).model) : new Ui.Art(null, Glyph.STORAGE), sections);
         p.value = () -> History.track("storage") == null ? null : Report.rate(History.track("storage").last);
         p.detail = () -> "reading and writing";
         p.graph = "storage";
@@ -271,7 +271,7 @@ final class Part {
                 first.diagonalInches == null ? null : Math.round(first.diagonalInches) + "\u2033");
         return new Part("display", all.size() == 1 ? "Display" : "Displays", names,
                 all.size() == 1 ? shape : Ui.dots("Main: " + shape, Ui.count(all.size() - 1, "more", "more")),
-                new Ui.Art(null, Glyph.DISPLAY), sections);
+                Ui.Art.maker(Glyph.DISPLAY, first.manufacturer, first.name), sections);
     }
 
     private static Part network(Hardware hw, List<Report.Section> sections) {
@@ -281,7 +281,7 @@ final class Part {
                 n == main ? 0 : (Boolean.TRUE.equals(n.connected) ? 1 : 3) + ("Virtual".equals(n.kind) ? 1 : 0)).min().orElse(9)));
         Part p = new Part("network", "Network", main == null ? "Not connected" : or(main.description, or(main.name, "Network")),
                 main == null ? Ui.count(hw.networks.size(), "adapter", "adapters")
-                        : Ui.dots(main.kind, Report.bits(main.bitsPerSecond)), new Ui.Art(null, Glyph.NETWORK), ordered);
+                        : Ui.dots(main.kind, Report.bits(main.bitsPerSecond)), main == null ? new Ui.Art(null, Glyph.NETWORK) : Ui.Art.maker(Glyph.NETWORK, main.description), ordered);
         if (main != null) {
             String down = "down " + main.id;
             String up = "up " + main.id;
@@ -298,7 +298,7 @@ final class Part {
         Hardware.Board b = hw.board;
         return new Part("board", "Motherboard", or(b.model, or(b.systemModel, "Motherboard")),
                 Ui.dots(b.vendor != null ? b.vendor : b.systemVendor, b.biosVersion == null ? null : "BIOS " + b.biosVersion, b.biosDate),
-                new Ui.Art(null, Glyph.BOARD), sections);
+                Ui.Art.maker(Glyph.BOARD, b.systemVendor, b.systemModel, b.vendor), sections);
     }
 
     private static Part battery(Hardware hw, List<Report.Section> sections) {
