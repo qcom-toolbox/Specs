@@ -1,8 +1,17 @@
 import javax.swing.*;
+import java.awt.Desktop;
 import java.io.FileWriter;
+import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.URL;
+import java.net.UnknownHostException;
+import java.nio.charset.StandardCharsets;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class Upload {
 
@@ -45,7 +54,8 @@ public class Upload {
         String[] options = {"Send to a URL", "Save to a JSON file"};
         int choice = JOptionPane.showOptionDialog(
                 null,
-                "Where do you want to send / save the data?",
+                "Where do you want to send / save the data?\n"
+                        + "It lists your hardware. Serial numbers and network addresses are left out.",
                 "Upload Options",
                 JOptionPane.DEFAULT_OPTION,
                 JOptionPane.QUESTION_MESSAGE,
@@ -63,42 +73,7 @@ public class Upload {
             return;
         }
 
-        // ===== GET SYSTEM SPECIFICATIONS =====
-        String osName     = Specs.getOperatingSystemName();
-        String osVersion  = Specs.getOperatingSystemVersion();
-        String cpuName    = Specs.getCpuName();
-        String cpuCores   = String.valueOf(Specs.getCpuCores());
-        String cpuThreads = String.valueOf(Specs.getCpuThreads());
-        String gpuName    = Specs.getGpuName();
-        String gpuVram    = Specs.getGpuVram(); // "N/A" if unavailable
-        String ramTotal   = String.valueOf(Specs.getRamSize());
-
-        // ===== BUILD JSON =====
-        String jsonData = String.format(
-                "{"
-                        + "\"os\": \"%s\", "
-                        + "\"version\": \"%s\", "
-                        + "\"cpu\": \"%s\", "
-                        + "\"cores\": \"%s\", "
-                        + "\"threads\": \"%s\", "
-                        + "\"gpu\": \"%s\", "
-                        + "\"vram\": \"%s\", "
-                        + "\"ram\": \"%s\", "
-                        + "\"owner\": \"%s\", "
-                        + "\"denomination\": \"%s\", "
-                        + "\"device\": \"desktop\""
-                        + "}",
-                escape(osName),
-                escape(osVersion),
-                escape(cpuName),
-                escape(cpuCores),
-                escape(cpuThreads),
-                escape(gpuName),
-                escape(gpuVram),
-                escape(ramTotal),
-                escape(owner),
-                escape(denomination)
-        );
+        String jsonData = ValidationReport.json(owner.trim(), denomination.trim());
 
         // ===== SEND OR SAVE =====
         if (choice == 0) {
@@ -119,23 +94,7 @@ public class Upload {
                 return;
             }
 
-            System.out.println("Sending data: " + jsonData);
-
-            if (sendDataToSite(siteUrl, jsonData)) {
-                JOptionPane.showMessageDialog(
-                        null,
-                        "Data sent successfully!",
-                        "Success",
-                        JOptionPane.INFORMATION_MESSAGE
-                );
-            } else {
-                JOptionPane.showMessageDialog(
-                        null,
-                        "Failed to send data.",
-                        "Error",
-                        JOptionPane.ERROR_MESSAGE
-                );
-            }
+            send(siteUrl.trim(), jsonData);
         } else {
             // Local save
             JFileChooser fileChooser = new JFileChooser();
@@ -170,44 +129,97 @@ public class Upload {
         }
     }
 
-    /** Makes text safe inside a JSON string. */
-    static String escape(String text) {
-        StringBuilder out = new StringBuilder();
-        for (char c : text.toCharArray()) {
-            if (c == '"' || c == '\\') {
-                out.append('\\').append(c);
-            } else if (c < ' ') {
-                out.append(String.format("\\u%04x", (int) c));
-            } else {
-                out.append(c);
+    /** Sends in the background, so that a slow server does not freeze the window. */
+    private void send(String siteUrl, String json) {
+        new SwingWorker<Answer, Void>() {
+            @Override
+            protected Answer doInBackground() {
+                return post(siteUrl, json);
             }
-        }
-        return out.toString();
+
+            @Override
+            protected void done() {
+                Answer answer;
+                try {
+                    answer = get();
+                } catch (Exception e) {
+                    answer = new Answer(false, null, null);
+                }
+                show(answer);
+            }
+        }.execute();
     }
 
-    private boolean sendDataToSite(String siteUrl, String data) {
+    private static void show(Answer answer) {
+        if (!answer.sent) {
+            JOptionPane.showMessageDialog(null, "Failed to send data." + (answer.problem == null ? "" : "\n" + answer.problem),
+                    "Error", JOptionPane.ERROR_MESSAGE);
+        } else if (answer.page == null || !Desktop.isDesktopSupported() || !Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
+            JOptionPane.showMessageDialog(null, "Data sent successfully!", "Success", JOptionPane.INFORMATION_MESSAGE);
+        } else {
+            String[] options = {"Show it", "Close"};
+            if (JOptionPane.showOptionDialog(null, "Data sent successfully!", "Success", JOptionPane.DEFAULT_OPTION,
+                    JOptionPane.INFORMATION_MESSAGE, null, options, options[1]) == 0) {
+                try {
+                    Desktop.getDesktop().browse(answer.page);
+                } catch (Exception e) {
+                    JOptionPane.showMessageDialog(null, "Your report is at " + answer.page);
+                }
+            }
+        }
+    }
+
+    /** What the server said. The page is where it shows the report, null when it does not tell. */
+    record Answer(boolean sent, String problem, URI page) {
+    }
+
+    static Answer post(String siteUrl, String json) {
         HttpURLConnection connection = null;
         try {
             URL url = new URL(siteUrl);
             connection = (HttpURLConnection) url.openConnection();
+            connection.setConnectTimeout(10_000);
+            connection.setReadTimeout(20_000);
             connection.setRequestMethod("POST");
             connection.setDoOutput(true);
             connection.setRequestProperty("Content-Type", "application/json");
-
             try (OutputStream os = connection.getOutputStream()) {
-                os.write(data.getBytes("UTF-8"));
-                os.flush();
+                os.write(json.getBytes(StandardCharsets.UTF_8));
             }
-
-            int responseCode = connection.getResponseCode();
-            return responseCode >= 200 && responseCode < 300;
-        } catch (Exception e) {
-            e.printStackTrace();
-            return false;
+            int code = connection.getResponseCode();
+            String body = read(code < 400 ? connection.getInputStream() : connection.getErrorStream());
+            boolean isJson = String.valueOf(connection.getContentType()).startsWith("application/json");
+            // Older servers answer everything with a redirect to their list, with any problem in its address.
+            String legacyProblem = String.valueOf(connection.getURL().getQuery());
+            boolean sent = code >= 200 && code < 300 && !legacyProblem.contains("status=error");
+            if (!sent) {
+                return new Answer(false, isJson ? field(body, "message") : "The server answered with code " + code + ".", null);
+            }
+            String page = isJson ? field(body, "url") : null;
+            // Only ever a page of the server the report went to.
+            URI address = page == null || !page.matches("[\\w.-]+\\?id=\\d+") ? null : url.toURI().resolve(page);
+            return new Answer(true, null, address);
+        } catch (IOException | URISyntaxException | RuntimeException e) {
+            return new Answer(false, e instanceof UnknownHostException ? "There is no server at that address." : e.getMessage(), null);
         } finally {
             if (connection != null) {
                 connection.disconnect();
             }
         }
+    }
+
+    private static String read(InputStream in) throws IOException {
+        if (in == null) {
+            return "";
+        }
+        try (in) {
+            return new String(in.readNBytes(65536), StandardCharsets.UTF_8);
+        }
+    }
+
+    /** A text field of a flat JSON answer, or null. */
+    private static String field(String json, String name) {
+        Matcher m = Pattern.compile("\"" + name + "\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"").matcher(json);
+        return m.find() ? m.group(1) : null;
     }
 }
