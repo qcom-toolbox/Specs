@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version (ex: 2.0)'
+        description: 'Version (ex: 3.0.0, or 3.0.0-beta.2)'
         required: true
         default: '2.0'
       draft:
@@ -41,6 +41,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     outputs:
       version: ${{ steps.version.outputs.version }}
+      number: ${{ steps.version.outputs.number }}
+      title: ${{ steps.version.outputs.title }}
     steps:
       - uses: actions/checkout@v4
 
@@ -59,7 +61,28 @@ jobs:
             TAG="${GITHUB_REF_NAME}"
             VERSION=$(echo "$TAG" | sed -E 's/^[vV-]+//')
           fi
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          # Installers only take plain numbers, and Windows refuses to replace a version by one with
+          # the same number. So a beta gets a number just below its final version:
+          # 3.0.0-beta.2 is 2.99.2 and 3.1.0-beta.2 is 3.0.9902.
+          NUMBER="$VERSION"
+          TITLE="$VERSION"
+          if [[ "$VERSION" == *-* ]]; then
+            if [[ ! "$VERSION" =~ ^([0-9]+)\.([0-9]+)\.0-beta(\.([0-9]+))?$ ]]; then
+              echo "Name betas like 3.0.0-beta or 3.1.0-beta.2"; exit 1
+            fi
+            MAJOR=${BASH_REMATCH[1]}; MINOR=${BASH_REMATCH[2]}; N=${BASH_REMATCH[4]:-0}
+            if [ "$MINOR" = 0 ]; then
+              NUMBER="$((MAJOR - 1)).99.$N"
+            else
+              NUMBER="$MAJOR.$((MINOR - 1)).$((9900 + N))"
+            fi
+            TITLE="${VERSION%%-*} Beta${BASH_REMATCH[4]:+ $N}"
+          fi
+          {
+            echo "version=$VERSION"
+            echo "number=$NUMBER"
+            echo "title=$TITLE"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Build fat JAR
         run: mvn -B package -DskipTests
@@ -102,6 +125,7 @@ jobs:
         shell: bash
         env:
           VERSION: ${{ needs.build-jar.outputs.version }}
+          NUMBER: ${{ needs.build-jar.outputs.number }}
         run: |
           mkdir -p release
           jpackage \
@@ -116,15 +140,18 @@ jobs:
             --win-shortcut \
             --win-menu \
             --win-menu-group "$APP_NAME" \
-            --app-version "$VERSION" \
+            --app-version "$NUMBER" \
             --description "$DESCRIPTION" \
             --vendor "$VENDOR" \
             --copyright "$COPYRIGHT"
+          mv "release/${APP_NAME}-${NUMBER}.msi" "release/tmp.msi"
+          mv "release/tmp.msi" "release/${APP_NAME}-${VERSION}.msi"
 
       - name: Package portable (app-image)
         shell: bash
         env:
           VERSION: ${{ needs.build-jar.outputs.version }}
+          NUMBER: ${{ needs.build-jar.outputs.number }}
         run: |
           jpackage \
             --input dist \
@@ -134,7 +161,7 @@ jobs:
             --dest release \
             --icon "src/icon/Icon 128x128.ico" \
             --jlink-options "$JLINK_OPTIONS" \
-            --app-version "$VERSION" \
+            --app-version "$NUMBER" \
             --description "$DESCRIPTION" \
             --vendor "$VENDOR" \
             --copyright "$COPYRIGHT"
@@ -178,6 +205,7 @@ jobs:
       - name: Package DEB, RPM and portable
         env:
           VERSION: ${{ needs.build-jar.outputs.version }}
+          NUMBER: ${{ needs.build-jar.outputs.number }}
           ARCH: ${{ matrix.arch }}
         run: |
           mkdir -p release
@@ -190,13 +218,18 @@ jobs:
               --dest release \
               --icon "src/icon/Icon 128x128.png" \
               --jlink-options "$JLINK_OPTIONS" \
-              --app-version "$VERSION" \
+              --app-version "$NUMBER" \
               --description "$DESCRIPTION" \
               --vendor "$VENDOR" \
               --copyright "$COPYRIGHT"
           done
           tar -czf "release/${APP_NAME}-${VERSION}-portable-linux-${ARCH}.tar.gz" -C release "$APP_NAME"
           rm -rf "release/$APP_NAME"
+          if [ "$NUMBER" != "$VERSION" ]; then
+            for FILE in release/*"$NUMBER"*; do
+              mv "$FILE" "${FILE/"$NUMBER"/"$VERSION"}"
+            done
+          fi
 
       - name: Upload Linux artifacts
         uses: actions/upload-artifact@v4
@@ -231,6 +264,7 @@ jobs:
       - name: Package DMG, PKG and portable
         env:
           VERSION: ${{ needs.build-jar.outputs.version }}
+          NUMBER: ${{ needs.build-jar.outputs.number }}
           ARCH: ${{ matrix.arch }}
         run: |
           mkdir -p release
@@ -243,7 +277,7 @@ jobs:
               --dest release \
               --icon "src/icon/Icon 128x128.icns" \
               --jlink-options "$JLINK_OPTIONS" \
-              --app-version "$VERSION" \
+              --app-version "$NUMBER" \
               --description "$DESCRIPTION" \
               --vendor "$VENDOR" \
               --copyright "$COPYRIGHT" \
@@ -258,7 +292,7 @@ jobs:
           rm -rf "release/${APP_NAME}.app"
           # Both Macs name these alike, and one would replace the other in the release.
           for EXT in dmg pkg; do
-            mv "release/${APP_NAME}-${VERSION}.${EXT}" "release/${APP_NAME}-${VERSION}-macos-${ARCH}.${EXT}"
+            mv "release/${APP_NAME}-${NUMBER}.${EXT}" "release/${APP_NAME}-${VERSION}-macos-${ARCH}.${EXT}"
           done
 
       - name: Upload macOS artifacts
@@ -295,7 +329,8 @@ jobs:
         with:
           tag_name: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', needs.build-jar.outputs.version) || github.ref_name }}
           target_commitish: ${{ github.sha }}
-          name: Specs ${{ needs.build-jar.outputs.version }}
+          name: Specs ${{ needs.build-jar.outputs.title }}
+          prerelease: ${{ contains(needs.build-jar.outputs.version, '-') }}
           draft: ${{ inputs.draft || false }}
           generate_release_notes: true
           files: |

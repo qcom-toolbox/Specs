@@ -44,7 +44,12 @@ From Wikimedia Commons (https://commons.wikimedia.org), public domain, except:
 - Tux: "Tux.svg" by Larry Ewing, Simon Budig and Garrett LeSage
 - Zorin OS: "Zorin Logomark.svg" by ArtyomZorin, CC BY-SA 4.0
 
-Rockchip: the picture of the company's GitHub account, https://github.com/rockchip-linux
+From the makers' own GitHub accounts:
+
+- Rockchip: https://github.com/rockchip-linux
+- StarFive: https://github.com/starfive-tech
+- Sophgo: https://github.com/sophgo
+- Radxa: https://github.com/radxa
 
 The names and logos are trademarks of their owners.
 
@@ -52,7 +57,7 @@ The names and logos are trademarks of their owners.
 Earlier versions of this project
 ==================================================
 
-Versions before 2.2.0 were released under the MIT License. Code from them,
+Versions before 3.0.0 were released under the MIT License. Code from them,
 including contributions by others, keeps this notice:
 
 MIT License
