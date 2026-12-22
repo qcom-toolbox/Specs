@@ -7,6 +7,11 @@ import java.net.URL;
 public class Upload {
 
     public void uploadSpecs() {
+        if (!Specs.isReady()) {
+            JOptionPane.showMessageDialog(null, "Still reading your hardware. Try again in a moment.");
+            return;
+        }
+
         // ===== 1. OWNER NAME =====
         String owner = JOptionPane.showInputDialog(
                 null,
@@ -83,16 +88,16 @@ public class Upload {
                         + "\"denomination\": \"%s\", "
                         + "\"device\": \"desktop\""
                         + "}",
-                osName,
-                osVersion,
-                cpuName,
-                cpuCores,
-                cpuThreads,
-                gpuName,
-                gpuVram,
-                ramTotal,
-                owner,
-                denomination
+                escape(osName),
+                escape(osVersion),
+                escape(cpuName),
+                escape(cpuCores),
+                escape(cpuThreads),
+                escape(gpuName),
+                escape(gpuVram),
+                escape(ramTotal),
+                escape(owner),
+                escape(denomination)
         );
 
         // ===== SEND OR SAVE =====
@@ -144,7 +149,7 @@ public class Upload {
 
             int selection = fileChooser.showSaveDialog(null);
             if (selection == JFileChooser.APPROVE_OPTION) {
-                try (FileWriter fileWriter = new FileWriter(fileChooser.getSelectedFile())) {
+                try (FileWriter fileWriter = new FileWriter(fileChooser.getSelectedFile(), java.nio.charset.StandardCharsets.UTF_8)) {
                     fileWriter.write(jsonData);
                     JOptionPane.showMessageDialog(
                             null,
@@ -163,6 +168,21 @@ public class Upload {
                 }
             }
         }
+    }
+
+    /** Makes text safe inside a JSON string. */
+    static String escape(String text) {
+        StringBuilder out = new StringBuilder();
+        for (char c : text.toCharArray()) {
+            if (c == '"' || c == '\\') {
+                out.append('\\').append(c);
+            } else if (c < ' ') {
+                out.append(String.format("\\u%04x", (int) c));
+            } else {
+                out.append(c);
+            }
+        }
+        return out.toString();
     }
 
     private boolean sendDataToSite(String siteUrl, String data) {

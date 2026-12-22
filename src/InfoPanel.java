@@ -1,8 +1,5 @@
 // InfoPanel.java
 
-import platform.BsdOSInfo;
-import platform.LinuxOSInfo;
-
 import javax.swing.*;
 import java.awt.*;
 import java.util.Objects;
@@ -23,6 +20,10 @@ public class InfoPanel {
         });
     }
 
+    public static ImageIcon getUnknownIcon() {
+        return loadIcon("/icon/Unknown 128x128.png");
+    }
+
     // Method to get the OS icon
     public static ImageIcon getOsIcon() {
         String osName = System.getProperty("os.name").toLowerCase();
@@ -38,17 +39,17 @@ public class InfoPanel {
             if (osName.contains("xp")) return "/icon/Windows XP 128x128.png";
             if (osName.contains("vista")) return "/icon/Windows Vista 128x128.png";
             if (osName.contains("7")) return "/icon/Windows 7 128x128.png";
-            if (osName.contains("8")) return "/icon/Windows 8 128x128.png";
             if (osName.contains("8.1")) return "/icon/Windows 8.1 128x128.png";
+            if (osName.contains("8")) return "/icon/Windows 8 128x128.png";
             if (osName.contains("10")) return "/icon/Windows 10 128x128.png";
             if (osName.contains("11")) return "/icon/Windows 11 128x128.png";
             return "/icon/Microsoft Windows 128x128.png";
         } else if (osName.contains("mac")) {
             return getMacOsIconPath(osVersion);
         } else if (osName.contains("unix") || osName.contains("linux")) {
-            return getLinuxOsIconPath(LinuxOSInfo.getLinuxOSVersion());
+            return getLinuxOsIconPath(Specs.getOperatingSystemVersion());
         } else if (osName.contains("bsd")) {
-            return getBSDOsIconPath(BsdOSInfo.getBsdOSVersion());
+            return getBSDOsIconPath(Specs.getOperatingSystemVersion());
         } else {
             return "/icon/Unknown 128x128.png";
         }
@@ -72,13 +73,8 @@ public class InfoPanel {
         if (osVersion.contains("10.2")) return "/icon/Mac OS 10.2 128x128.png";
         if (osVersion.contains("10.1")) return "/icon/Mac OS 10.1 128x128.png";
         if (osVersion.contains("10.0")) return "/icon/Mac OS 10.0 128x128.png";
-        if (osVersion.contains("15")) return "/icon/Mac OS 15 128x128.png";
-        if (osVersion.contains("14")) return "/icon/Mac OS 14 128x128.png";
-        if (osVersion.contains("13")) return "/icon/Mac OS 13 128x128.png";
-        if (osVersion.contains("12")) return "/icon/Mac OS 12 128x128.png";
-        if (osVersion.contains("11")) return "/icon/Mac OS 11 128x128.png";
-        if (osVersion.contains("26")) return "/icon/Mac OS 26 128x128.png";
-        if (osVersion.contains("27")) return "/icon/Mac OS 27 128x128.png";
+        String major = osVersion.split("\\.")[0];
+        if (major.matches("1[1-5]|26|27")) return "/icon/Mac OS " + major + " 128x128.png";
         return "/icon/Apple Mac OS 128x128.png";
     }
 
@@ -98,6 +94,10 @@ public class InfoPanel {
         if (osVersion.toLowerCase().contains("kali")) return "/icon/Kali Linux 128x128.png";
         if (osVersion.toLowerCase().contains("red")) return "/icon/Red Hat Linux 128x128.png";
         if (osVersion.toLowerCase().contains("hat")) return "/icon/Red Hat Linux 128x128.png";
+        if (osVersion.toLowerCase().contains("suse")) return "/icon/Open Suse 128x128.png";
+        if (osVersion.toLowerCase().contains("deepin")) return "/icon/Deepin Linux 128x128.png";
+        if (osVersion.toLowerCase().contains("slackware")) return "/icon/Slackware Linux 128x128.png";
+        if (osVersion.toLowerCase().contains("aosc")) return "/icon/AOSC OS Linux 128x128.png";
         return "/icon/GNU Linux 128x128.png";
     }
 
@@ -200,7 +200,7 @@ public class InfoPanel {
         JPanel content = new JPanel(new BorderLayout());
         content.setOpaque(false);
         content.add(iconLabel, BorderLayout.WEST);
-        content.add(textPane, BorderLayout.CENTER);
+        content.add(scrollable(textPane), BorderLayout.CENTER);
 
         panel.add(content, BorderLayout.CENTER);
         ThemeManager.applyToComponentTree(panel);
@@ -218,13 +218,23 @@ public class InfoPanel {
             if (child instanceof JLabel iconLabel) {
                 ImageIcon scaledIcon = scaleIcon(icon, 64);
                 iconLabel.setIcon(scaledIcon);
-            } else if (child instanceof JScrollPane scrollPane) {
-                Component viewport = scrollPane.getViewport().getComponent(0);
-                if (viewport instanceof JTextPane textPane) {
-                    textPane.setText(info);
-                }
+            } else if (child instanceof JScrollPane scrollPane && scrollPane.getViewport().getView() instanceof JTextPane textPane
+                    && !textPane.getText().replace("\r", "").equals(info)) {
+                Point position = scrollPane.getViewport().getViewPosition();
+                textPane.setText(info);
+                SwingUtilities.invokeLater(() -> scrollPane.getViewport().setViewPosition(position));
             }
         }
+    }
+
+    /** Looks like the text alone, but keeps the last lines reachable in a small window. */
+    private static JScrollPane scrollable(JTextPane textPane) {
+        ((javax.swing.text.DefaultCaret) textPane.getCaret()).setUpdatePolicy(javax.swing.text.DefaultCaret.NEVER_UPDATE);
+        JScrollPane scrollPane = new JScrollPane(textPane);
+        scrollPane.setBorder(BorderFactory.createEmptyBorder());
+        scrollPane.setVerticalScrollBar(Ui.thinScrollBar());
+        scrollPane.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        return scrollPane;
     }
 
     private static JTextPane createInfoTextPane(String info) {
@@ -238,107 +248,6 @@ public class InfoPanel {
         textPane.setOpaque(false);
         return textPane;
     }
-
-    public static JPanel createModernInfoPanel(String title, String info, ImageIcon icon) {
-        JPanel mainPanel = new JPanel(new BorderLayout(0, 0));
-        mainPanel.setBorder(BorderFactory.createEmptyBorder(ThemeManager.SPACING_LG, 
-                                                          ThemeManager.SPACING_LG, 
-                                                          ThemeManager.SPACING_LG, 
-                                                          ThemeManager.SPACING_LG));
-        mainPanel.setOpaque(false);
-
-        JPanel cardPanel = new JPanel(new BorderLayout(ThemeManager.SPACING_MD, ThemeManager.SPACING_MD)) {
-            @Override
-            protected void paintComponent(Graphics g) {
-                super.paintComponent(g);
-                Graphics2D g2d = (Graphics2D) g.create();
-                g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                
-                ThemeManager.Palette palette = ThemeManager.getPalette();
-                
-                // Simple shadow
-                int shadowOffset = 4;
-                Color shadowColor = ThemeManager.createShadow(palette.windowBackground, 1);
-                g2d.setColor(shadowColor);
-                g2d.fillRoundRect(shadowOffset, shadowOffset, getWidth() - shadowOffset, 
-                                  getHeight() - shadowOffset, 16, 16);
-                
-                // Card background
-                g2d.setColor(palette.panelBackground);
-                g2d.fillRoundRect(0, 0, getWidth() - shadowOffset, 
-                                  getHeight() - shadowOffset, 16, 16);
-                
-                // Subtle border
-                Color borderColor = palette.isDark()
-                    ? new Color(255, 255, 255, 8)
-                    : new Color(0, 0, 0, 6);
-                g2d.setColor(borderColor);
-                g2d.drawRoundRect(0, 0, getWidth() - shadowOffset - 1, 
-                                  getHeight() - shadowOffset - 1, 16, 16);
-                
-                g2d.dispose();
-            }
-        };
-        cardPanel.setBorder(BorderFactory.createEmptyBorder(ThemeManager.SPACING_XL, 
-                                                            ThemeManager.SPACING_XL, 
-                                                            ThemeManager.SPACING_XL, 
-                                                            ThemeManager.SPACING_XL));
-        cardPanel.setOpaque(false);
-
-        JPanel headerPanel = new JPanel(new BorderLayout(ThemeManager.SPACING_MD, 0));
-        headerPanel.setOpaque(false);
-        
-        ImageIcon scaledIcon = scaleIcon(icon, 72);
-        JLabel iconLabel = new JLabel(scaledIcon);
-        iconLabel.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, ThemeManager.SPACING_MD));
-        
-        JLabel titleLabel = new JLabel(title);
-        titleLabel.setFont(ThemeManager.getFont(ThemeManager.FontScale.HEADING_MEDIUM, 
-                                               ThemeManager.FontWeight.SEMIBOLD));
-        titleLabel.setForeground(ThemeManager.getPalette().textPrimary);
-        
-        headerPanel.add(iconLabel, BorderLayout.WEST);
-        headerPanel.add(titleLabel, BorderLayout.CENTER);
-        headerPanel.setBorder(BorderFactory.createEmptyBorder(0, 0, ThemeManager.SPACING_LG, 0));
-
-        JTextPane textPane = createModernTextPane(info);
-        JScrollPane scrollPane = new JScrollPane(textPane);
-        scrollPane.setBorder(null);
-        scrollPane.setOpaque(false);
-        scrollPane.getViewport().setOpaque(false);
-        scrollPane.setVerticalScrollBarPolicy(JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED);
-        scrollPane.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
-
-        JPanel content = new JPanel(new BorderLayout(0, 0));
-        content.setOpaque(false);
-        content.add(headerPanel, BorderLayout.NORTH);
-        content.add(scrollPane, BorderLayout.CENTER);
-
-        cardPanel.add(content, BorderLayout.CENTER);
-        mainPanel.add(cardPanel, BorderLayout.CENTER);
-        
-        ThemeManager.applyToComponentTree(mainPanel);
-        return mainPanel;
-    }
-
-    private static JTextPane createModernTextPane(String info) {
-        JTextPane textPane = new JTextPane();
-        textPane.setText(info);
-        textPane.setEditable(false);
-        
-        textPane.setFont(ThemeManager.getMonoFont(ThemeManager.FontScale.BODY_SMALL));
-        textPane.setBackground(new Color(0, 0, 0, 0));
-        textPane.setBorder(BorderFactory.createEmptyBorder(ThemeManager.SPACING_MD, 
-                                                        ThemeManager.SPACING_MD, 
-                                                        ThemeManager.SPACING_MD, 
-                                                        ThemeManager.SPACING_MD));
-        textPane.setFocusable(false);
-        textPane.setOpaque(false);
-        textPane.setForeground(ThemeManager.getPalette().textPrimary);
-        
-        return textPane;
-    }
-
 
     private static ImageIcon scaleIcon(ImageIcon icon, int size) {
         if (icon == null || icon.getIconWidth() <= 0) {

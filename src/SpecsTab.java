@@ -32,11 +32,11 @@ public final class SpecsTab {
     }
 
     public String getContent() {
-        return contentSupplier.get();
+        return Specs.isReady() ? contentSupplier.get() : "Reading your hardware...";
     }
 
     public ImageIcon getIcon() {
-        return iconSupplier.get();
+        return Specs.isReady() ? iconSupplier.get() : InfoPanel.getUnknownIcon();
     }
 
     public static final List<SpecsTab> DEFAULT_TABS = List.of(
@@ -46,7 +46,7 @@ public final class SpecsTab {
                     () -> {
                         StringBuilder sb = new StringBuilder(128);
                         sb.append("Operating System : ").append(Specs.getOperatingSystemName()).append("\n");
-                        sb.append("Version : ").append(Specs.getOperatingSystemVersion()).append("\n");
+                        sb.append("Version : ").append(Specs.getOperatingSystemRelease()).append("\n");
                         sb.append("Computer Name : ").append(Specs.getComputerName()).append("\n");
                         sb.append("Network : ").append(Specs.getNetworkType());
                         return sb.toString();
@@ -70,9 +70,9 @@ public final class SpecsTab {
                         sb.append("Threads : ").append(Specs.getCpuThreads()).append("\n");
                         sb.append("Base Clock : ").append(baseClockStr).append("\n");
                         sb.append("Current Clock : ").append(currentClockStr).append("\n");
-                        sb.append("L1 Cache : ").append(Specs.getCpuL1Cache()).append("\n");
-                        sb.append("L2 Cache : ").append(Specs.getCpuL2Cache()).append("\n");
-                        sb.append("L3 Cache : ").append(Specs.getCpuL3Cache()).append("\n");
+                        sb.append("L1 Cache : ").append(Specs.getCpuCache(1)).append("\n");
+                        sb.append("L2 Cache : ").append(Specs.getCpuCache(2)).append("\n");
+                        sb.append("L3 Cache : ").append(Specs.getCpuCache(3)).append("\n");
                         sb.append("Hyper-Threading : ").append(hyperThreading).append("\n");
                         sb.append("Supported Technologies : ").append(Specs.getCpuSupportedTechnologies());
                         return sb.toString();
@@ -118,7 +118,7 @@ public final class SpecsTab {
                         sb.append("RAM (Used) : ").append(Specs.getRamUsed()).append(" MB\n");
                         sb.append("RAM (Free) : ").append(Specs.getRamFree()).append(" MB\n");
                         sb.append("Speed : ").append(Specs.getRamSpeed()).append("\n");
-                        sb.append("Latency : ").append(Specs.getRamLatency()).append("\n");
+                        sb.append("Modules : ").append(Specs.getRamModules()).append("\n");
                         sb.append("Ranks : ").append(Specs.getRamRanks()).append("\n");
                         sb.append("DDR Version : ").append(Specs.getDdrVersion()).append("\n");
                         sb.append("Form Factor : ").append(Specs.getFormFactor());

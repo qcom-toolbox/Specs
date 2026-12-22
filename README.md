@@ -17,15 +17,30 @@ Specs Developpement will come back soon.
 
 ### A Java application that displays detailed information about your PC's hardware.
 
-![img.png](img.png)
+**Modern view :**
+
+![Modern view](modern.png)
+
+**Classic view :**
+
+![Classic view](img.png)
+
+Switch between them with File > Settings > View.
 
 # Features :
 
-**CPU Details :** View your processor's model, physical and logical core count.  
-**GPU Information :** See your graphics processor name and VRAM capacity.  
-**RAM Usage :** Shows total, used, and free memory, without cached files.  
-**Operating System :** Displays OS name and version.  
-**Auto Refresh :** Set intervals to automatically update displayed information.
+**Two views :** Modern shows every part of your PC on one page; click a part for all its details. Classic is the original four boxes.  
+**All your hardware :** System, processor, graphics, memory, storage, displays, network, motherboard, battery and devices.  
+**Live readings :** Load, clocks, temperatures, power and traffic, with graphs. The Sensors page keeps the lowest, highest and average of each.  
+**Search :** Press Ctrl+F to find any detail. Click a value to copy it.  
+**Reports :** Copy or save everything as text or JSON. Serial numbers and network addresses stay out unless you include them.  
+**Auto Refresh :** Set intervals to automatically update displayed information.  
+**Light and dark theme.**
+
+Hardware is read by our own library, [Specs-API](https://github.com/qcom-toolbox/Specs-API).
+
+On Windows, fan speeds, motherboard voltages and per-core temperatures need a kernel driver. Specs shows them when HWiNFO is running with *Shared Memory Support* on.  
+On Linux and BSD, details about each memory module need root.
 
 # Minimum Requirements :
 
@@ -85,45 +100,19 @@ wget http://mirrors.kernel.org/ubuntu/pool/main/libj/libjpeg-turbo/libjpeg-turbo
 sudo apt install ./libjpeg-turbo8_2.1.2-0ubuntu1_amd64.deb
 ```
 
-## glxinfo :  
-
-- GLXINFO has been replaced with OSHI GLXINFO is now optional.  
-
-- To enable GPU and VRAM information retrieval on Linux, this program requires `glxinfo`. Below are the instructions for installing `glxinfo` on Debian, Ubuntu, Fedora, Arch Linux, and Gentoo.  
-
-### Debian / Ubuntu :
-On Debian or Ubuntu, `glxinfo` is part of the `mesa-utils` package :
-```bash
-sudo apt-get update
-sudo apt-get install mesa-utils
-```
-### Fedora :
-On Fedora, you can install glxinfo with the mesa-demos package :
-```bash
-sudo dnf install mesa-demos
-```
-### Arch Linux :
-On Arch Linux, glxinfo is provided by the mesa-demos package :
-```bash
-sudo pacman -S mesa-demos
-```
-### Gentoo :
-On Gentoo, you can install glxinfo by emerging the mesa-progs package :
-```
-sudo emerge --ask mesa-progs -av
-```
-### Verifying the Installation :
-To confirm that glxinfo is installed correctly, run :
-```bash
-glxinfo | grep "OpenGL version"
-```
-If glxinfo returns OpenGL version information, the installation was successful.
-
 # Gneu Gneu On ne peut pas voir le stockage. / The app is ugly.
 
 it's a choice, really not, but really not that I don't have the skills to do better.
 
 Try Specs Plus By Nat 649 : https://github.com/nat649/SpecsPlus
+
+# Build :
+
+```bash
+mvn package
+```
+
+This makes `target/Specs.jar`. Specs-API is included in `lib/repo`. To use a newer one, build it, replace the jar there and delete `~/.m2/repository/com/qcom-toolbox/specs-api`.
 
 ## Star History
 

@@ -1,19 +1,17 @@
 //GUI.java
 
 import javax.swing.*;
-import javax.swing.plaf.basic.BasicTabbedPaneUI;
 import java.awt.*;
+import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
 import java.util.Objects;
 
 public class GUI {
     private static ImageIcon icon;
     private static JFrame jframe;
-    private static JTabbedPane tabbedPane;
-    private static JPanel legacyPanel;
+    private static JPanel view;
 
     public static void main(String[] args) {
-
-        Upload uploadHandler = new Upload();
 
         icon = new ImageIcon(Objects.requireNonNull(GUI.class.getResource("/icon/Icon 128x128.png")));
         try {
@@ -23,48 +21,55 @@ public class GUI {
             System.exit(1);
         }
         jframe.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        jframe.setSize(900, 520);
+        jframe.setSize(1000, 700);
         jframe.setMinimumSize(new Dimension(640, 400));
         jframe.setLocationRelativeTo(null);
         jframe.setIconImage(icon.getImage());
         jframe.setLayout(new BorderLayout());
 
-        JMenuBar menuBar = createMenuBar(uploadHandler);
+        view = createView();
+        jframe.add(view, BorderLayout.CENTER);
 
-        if (ThemeManager.getViewMode() == ThemeManager.ViewMode.LEGACY) {
-            legacyPanel = createLegacyPanel();
-            jframe.add(legacyPanel, BorderLayout.CENTER);
-        } else {
-            tabbedPane = createTabbedPane();
-            jframe.add(tabbedPane, BorderLayout.CENTER);
-        }
-
-        jframe.setJMenuBar(menuBar);
+        jframe.setJMenuBar(createMenuBar());
 
         ThemeManager.initialize(jframe);
 
         jframe.setVisible(true);
 
-        Refresh.startAutoRefresh();
+        Refresh.start();
     }
 
-    private static JMenuBar createMenuBar(Upload uploadHandler) {
+    private static JPanel createView() {
+        return ThemeManager.getViewMode() == ThemeManager.ViewMode.CLASSIC ? createClassicPanel() : new ModernView();
+    }
+
+    private static JMenuBar createMenuBar() {
         JMenuBar menuBar = new JMenuBar();
-        menuBar.setBorder(BorderFactory.createEmptyBorder(ThemeManager.SPACING_SM, 
-                                                      ThemeManager.SPACING_MD, 
-                                                      ThemeManager.SPACING_SM, 
-                                                      ThemeManager.SPACING_MD));
+        int above = ThemeManager.getViewMode() == ThemeManager.ViewMode.MODERN ? 0 : ThemeManager.SPACING_SM;
+        menuBar.setBorder(BorderFactory.createEmptyBorder(above, ThemeManager.SPACING_MD, above, ThemeManager.SPACING_MD));
         menuBar.setFont(ThemeManager.getFont(ThemeManager.FontScale.BODY, ThemeManager.FontWeight.REGULAR));
         menuBar.setBackground(ThemeManager.getPalette().panelBackground);
         
         JMenu fileMenu = createStyledMenu("File");
 
         JMenuItem refreshMenuItem = createStyledMenuItem("Refresh");
-        refreshMenuItem.addActionListener(e -> refreshSpecs());
+        refreshMenuItem.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_F5, 0));
+        refreshMenuItem.addActionListener(e -> Refresh.refreshNow(true));
         fileMenu.add(refreshMenuItem);
 
+        int menuKey = Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx();
+        JMenuItem copyMenuItem = createStyledMenuItem("Copy Report");
+        copyMenuItem.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_C, menuKey | InputEvent.SHIFT_DOWN_MASK));
+        copyMenuItem.addActionListener(e -> Export.copy());
+        fileMenu.add(copyMenuItem);
+
+        JMenuItem saveMenuItem = createStyledMenuItem("Save Report...");
+        saveMenuItem.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_S, menuKey));
+        saveMenuItem.addActionListener(e -> Export.save(jframe));
+        fileMenu.add(saveMenuItem);
+
         JMenuItem uploadMenuItem = createStyledMenuItem("Validate");
-        uploadMenuItem.addActionListener(e -> uploadHandler.uploadSpecs());
+        uploadMenuItem.addActionListener(e -> new Upload().uploadSpecs());
         fileMenu.add(uploadMenuItem);
 
         JMenu settingsMenu = createStyledMenu("Settings");
@@ -155,45 +160,7 @@ public class GUI {
         return item;
     }
 
-    private static JTabbedPane createTabbedPane() {
-        SpecsTab.clearPanels();
-
-        JTabbedPane pane = new JTabbedPane(JTabbedPane.TOP, JTabbedPane.WRAP_TAB_LAYOUT) {
-            @Override
-            public void updateUI() {
-                super.updateUI();
-                setUI(new ModernTabbedPaneUI());
-            }
-        };
-        pane.setFont(ThemeManager.getFont(ThemeManager.FontScale.BODY, ThemeManager.FontWeight.REGULAR));
-        pane.setBorder(BorderFactory.createEmptyBorder(ThemeManager.SPACING_XL, 
-                                                     ThemeManager.SPACING_XL, 
-                                                     ThemeManager.SPACING_XL, 
-                                                     ThemeManager.SPACING_XL));
-        pane.setTabLayoutPolicy(JTabbedPane.WRAP_TAB_LAYOUT);
-        pane.setUI(new ModernTabbedPaneUI());
-
-        for (SpecsTab tab : SpecsTab.getTabs()) {
-            String headerTitle = getHeaderTitle(tab.getId());
-            JPanel infoPanel = InfoPanel.createModernInfoPanel(headerTitle, tab.getContent(), tab.getIcon());
-            SpecsTab.bindPanel(tab.getId(), infoPanel);
-            pane.addTab(tab.getTitle(), scaleIcon(tab.getIcon(), 28), infoPanel, tab.getTitle() + " specifications");
-        }
-
-        return pane;
-    }
-
-    private static String getHeaderTitle(String tabId) {
-        return switch (tabId) {
-            case "os" -> Specs.getOperatingSystemName() + " " + Specs.getOperatingSystemVersion();
-            case "cpu" -> Specs.getCpuName();
-            case "gpu" -> Specs.getGpuName();
-            case "ram" -> Specs.getRamSize() + " MB";
-            default -> tabId.toUpperCase();
-        };
-    }
-
-    private static JPanel createLegacyPanel() {
+    private static JPanel createClassicPanel() {
         SpecsTab.clearPanels();
 
         JPanel panel = new JPanel(new GridLayout(2, 2, 10, 10));
@@ -208,129 +175,23 @@ public class GUI {
         return panel;
     }
 
-    private static ImageIcon scaleIcon(ImageIcon icon, int size) {
-        if (icon == null || icon.getIconWidth() <= 0) {
-            return icon;
-        }
-        Image scaled = icon.getImage().getScaledInstance(size, size, Image.SCALE_SMOOTH);
-        return new ImageIcon(scaled);
-    }
-
-    static void refreshSpecs() {
-        SpecsTab.refreshAll();
-        updateHeaderTitles();
-        ThemeManager.applyToWindow(jframe);
-    }
-
-    private static void updateHeaderTitles() {
-        for (SpecsTab tab : SpecsTab.getTabs()) {
-            JPanel panel = SpecsTab.getPanel(tab.getId());
-            if (panel != null) {
-                Component[] components = panel.getComponents();
-                if (components.length > 0 && components[0] instanceof JPanel content) {
-                    Component[] contentChildren = content.getComponents();
-                    for (Component child : contentChildren) {
-                        if (child instanceof JPanel header && header.getComponentCount() > 1) {
-                            Component headerChild = header.getComponent(1);
-                            if (headerChild instanceof JLabel titleLabel) {
-                                titleLabel.setText(getHeaderTitle(tab.getId()));
-                            }
-                        }
-                    }
-                }
-            }
+    /** Shows what was just read. */
+    static void showReadings(boolean rescanned) {
+        if (view instanceof ModernView modern) {
+            modern.showReadings(rescanned);
+        } else {
+            SpecsTab.refreshAll();
         }
     }
 
     static void switchViewMode(ThemeManager.ViewMode mode) {
         ThemeManager.setViewMode(mode);
-        jframe.remove(tabbedPane != null ? tabbedPane : legacyPanel);
-
-        if (mode == ThemeManager.ViewMode.LEGACY) {
-            legacyPanel = createLegacyPanel();
-            tabbedPane = null;
-            jframe.add(legacyPanel, BorderLayout.CENTER);
-        } else {
-            tabbedPane = createTabbedPane();
-            legacyPanel = null;
-            jframe.add(tabbedPane, BorderLayout.CENTER);
-        }
-
+        jframe.remove(view);
+        view = createView();
+        jframe.add(view, BorderLayout.CENTER);
+        jframe.setJMenuBar(createMenuBar());
         ThemeManager.applyToWindow(jframe);
-
         jframe.revalidate();
         jframe.repaint();
-    }
-
-    static JTabbedPane getTabbedPane() {
-        return tabbedPane;
-    }
-
-    private static class ModernTabbedPaneUI extends BasicTabbedPaneUI {
-        private static final int TAB_PADDING = ThemeManager.SPACING_LG;
-        private static final int TAB_HEIGHT = 48;
-        private static final int ARC_SIZE = 10;
-        private static final int TAB_GAP = 6;
-
-        @Override
-        protected void installDefaults() {
-            super.installDefaults();
-            tabInsets = new Insets(ThemeManager.SPACING_SM, TAB_PADDING, ThemeManager.SPACING_SM, TAB_PADDING);
-        }
-
-        @Override
-        protected int calculateTabHeight(int tabPlacement, int tabIndex, int fontHeight) {
-            return TAB_HEIGHT + tabInsets.top + tabInsets.bottom;
-        }
-
-        @Override
-        protected int calculateTabWidth(int tabPlacement, int tabIndex, FontMetrics metrics) {
-            return super.calculateTabWidth(tabPlacement, tabIndex, metrics) + TAB_PADDING * 2;
-        }
-
-        @Override
-        protected void paintTab(Graphics g, int tabPlacement, Rectangle[] rects, int tabIndex, Rectangle iconRect, Rectangle textRect) {
-            Rectangle tabRect = rects[tabIndex];
-            boolean isSelected = tabIndex == tabPane.getSelectedIndex();
-            boolean isRollover = getRolloverTab() == tabIndex;
-
-            ThemeManager.Palette palette = ThemeManager.getPalette();
-
-            // Simple tab background
-            if (isSelected) {
-                g.setColor(palette.tabSelected);
-            } else if (isRollover) {
-                g.setColor(ThemeManager.blendColors(palette.tabBackground, palette.tabSelected, 0.3));
-            } else {
-                g.setColor(palette.tabBackground);
-            }
-
-            g.fillRoundRect(tabRect.x + TAB_GAP / 2, tabRect.y + 2, 
-                          tabRect.width - TAB_GAP, tabRect.height - 4, ARC_SIZE, ARC_SIZE);
-
-            // Simple border
-            g.setColor(palette.border);
-            g.drawRoundRect(tabRect.x + TAB_GAP / 2, tabRect.y + 2, 
-                          tabRect.width - TAB_GAP - 1, tabRect.height - 5, ARC_SIZE, ARC_SIZE);
-
-            // Text and icon color
-            if (isSelected) {
-                g.setColor(palette.textPrimary);
-            } else {
-                g.setColor(palette.textSecondary);
-            }
-
-            super.paintTab(g, tabPlacement, rects, tabIndex, iconRect, textRect);
-        }
-
-        @Override
-        protected void paintTabBorder(Graphics g, int tabPlacement, int tabIndex, int x, int y, int w, int h, boolean isSelected) {
-            // Custom border handled in paintTab
-        }
-
-        @Override
-        protected void paintContentBorder(Graphics g, int tabPlacement, int selectedIndex) {
-            // No content border for cleaner look
-        }
     }
 }

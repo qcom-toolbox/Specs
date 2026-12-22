@@ -33,8 +33,8 @@ public final class ThemeManager {
     }
 
     public enum ViewMode {
-        TABBED("Tabbed"),
-        LEGACY("Legacy");
+        MODERN("Modern"),
+        CLASSIC("Classic");
 
         private final String label;
 
@@ -47,12 +47,8 @@ public final class ThemeManager {
         }
 
         public static ViewMode fromLabel(String label) {
-            for (ViewMode mode : values()) {
-                if (mode.label.equalsIgnoreCase(label)) {
-                    return mode;
-                }
-            }
-            return TABBED;
+            // "Legacy" is what earlier versions saved for the classic view.
+            return "Classic".equalsIgnoreCase(label) || "Legacy".equalsIgnoreCase(label) ? CLASSIC : MODERN;
         }
     }
 
@@ -71,14 +67,14 @@ public final class ThemeManager {
         public final Color success;
         public final Color warning;
         public final Color error;
-        public final Color glow;
-        public final Color glassOverlay;
+        /** Second colour in graphs that show two things. */
+        public final Color accent2;
 
         public Palette(Color windowBackground, Color panelBackground, Color textPrimary,
                        Color textSecondary, Color border, Color tabSelected,
                        Color tabBackground, Color accent, Color surface1, Color surface2,
                        Color surface3, Color success, Color warning, Color error,
-                       Color glow, Color glassOverlay) {
+                       Color accent2) {
             this.windowBackground = windowBackground;
             this.panelBackground = panelBackground;
             this.textPrimary = textPrimary;
@@ -93,8 +89,7 @@ public final class ThemeManager {
             this.success = success;
             this.warning = warning;
             this.error = error;
-            this.glow = glow;
-            this.glassOverlay = glassOverlay;
+            this.accent2 = accent2;
         }
 
         public boolean isDark() {
@@ -121,8 +116,7 @@ public final class ThemeManager {
             new Color(34, 197, 94),
             new Color(234, 179, 8),
             new Color(239, 68, 68),
-            new Color(99, 102, 241),
-            new Color(255, 255, 255, 140)
+            new Color(99, 102, 241)
     );
 
     private static final Palette DARK_PALETTE = new Palette(
@@ -140,8 +134,44 @@ public final class ThemeManager {
             new Color(74, 222, 128),
             new Color(250, 204, 21),
             new Color(248, 113, 113),
-            new Color(129, 140, 248),
-            new Color(255, 255, 255, 100)
+            new Color(129, 140, 248)
+    );
+
+    // The modern view borrows its colours from a circuit board: green solder mask and copper.
+    private static final Palette MODERN_LIGHT_PALETTE = new Palette(
+            new Color(0xEFF2F1),
+            new Color(0xFFFFFF),
+            new Color(0x15201D),
+            new Color(0x566661),
+            new Color(0xDAE1DE),
+            new Color(0xFFFFFF),
+            new Color(0xEFF2F1),
+            new Color(0x0B7A53),
+            new Color(0xF5F8F7),
+            new Color(0xE3E9E7),
+            new Color(0xD6EBE2),
+            new Color(0x0B7A53),
+            new Color(0x9A6700),
+            new Color(0xC23B2E),
+            new Color(0xB4602A)
+    );
+
+    private static final Palette MODERN_DARK_PALETTE = new Palette(
+            new Color(0x101514),
+            new Color(0x182020),
+            new Color(0xE7EEEB),
+            new Color(0x98A8A3),
+            new Color(0x283331),
+            new Color(0x182020),
+            new Color(0x101514),
+            new Color(0x43C48C),
+            new Color(0x1E2827),
+            new Color(0x2A3634),
+            new Color(0x1C3B2F),
+            new Color(0x43C48C),
+            new Color(0xE0A93B),
+            new Color(0xF0776A),
+            new Color(0xE0945A)
     );
 
     private static final Path PREFERENCES_PATH = Path.of(
@@ -150,15 +180,17 @@ public final class ThemeManager {
 
     private static ThemeMode currentMode = ThemeMode.SYSTEM;
     private static Palette currentPalette = LIGHT_PALETTE;
-    private static ViewMode currentViewMode = ViewMode.TABBED;
-    private static Window mainWindow;
+    private static ViewMode currentViewMode = ViewMode.MODERN;
+    private static int refreshSeconds = 2;
+
+    static {
+        loadPreference();
+    }
 
     private ThemeManager() {
     }
 
     public static void initialize(Window window) {
-        mainWindow = window;
-        loadPreference();
         applyTheme();
         startSystemThemeWatcher();
     }
@@ -177,39 +209,6 @@ public final class ThemeManager {
         int b = (int) (c1.getBlue() * (1 - ratio) + c2.getBlue() * ratio);
         int a = (int) (c1.getAlpha() * (1 - ratio) + c2.getAlpha() * ratio);
         return new Color(r, g, b, a);
-    }
-
-    public static Color createGlassOverlay(Color baseColor, double opacity) {
-        return new Color(baseColor.getRed(), baseColor.getGreen(), baseColor.getBlue(), 
-                         (int) (255 * opacity));
-    }
-
-    public static Color createShadow(Color baseColor, int elevation) {
-        double shadowOpacity = 0.08 + (elevation * 0.04);
-        return new Color(baseColor.getRed(), baseColor.getGreen(), baseColor.getBlue(),
-                         (int) (255 * Math.min(shadowOpacity, 0.35)));
-    }
-
-    public static Color createGlow(Color accentColor, double intensity) {
-        return new Color(accentColor.getRed(), accentColor.getGreen(), accentColor.getBlue(),
-                         (int) (255 * Math.min(intensity, 0.5)));
-    }
-
-    public static double easeInOut(double t) {
-        return t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t;
-    }
-
-    public static double easeOut(double t) {
-        return t * (2 - t);
-    }
-
-    public static double easeIn(double t) {
-        return t * t;
-    }
-
-    public static Color interpolateColor(Color c1, Color c2, double t) {
-        double easedT = easeInOut(t);
-        return blendColors(c1, c2, easedT);
     }
 
     // Typography System
@@ -275,97 +274,8 @@ public final class ThemeManager {
         }
         
         Font baseFont = new Font(fontName, Font.PLAIN, (int) scale.getSize());
-        return baseFont.deriveFont(weight.getWeight() * scale.getSize());
-    }
-
-    public static Font getMonoFont(FontScale scale) {
-        String os = System.getProperty("os.name", "").toLowerCase();
-        String fontName;
-        
-        if (os.contains("mac")) {
-            fontName = "SF Mono";
-        } else if (os.contains("win")) {
-            fontName = "Consolas";
-        } else {
-            fontName = "Monospace";
-        }
-        
-        return new Font(fontName, Font.PLAIN, (int) scale.getSize());
-    }
-
-    // Animation constants
-    public static final int ANIMATION_FAST = 150;
-    public static final int ANIMATION_NORMAL = 250;
-    public static final int ANIMATION_SLOW = 400;
-    
-    public static class AnimatedComponent {
-        protected float animationProgress = 0f;
-        protected boolean isAnimating = false;
-        protected long animationStartTime = 0;
-        protected int animationDuration = ANIMATION_NORMAL;
-        
-        public void startAnimation() {
-            animationStartTime = System.currentTimeMillis();
-            isAnimating = true;
-            animationProgress = 0f;
-        }
-        
-        public void updateAnimation() {
-            if (!isAnimating) return;
-            
-            long elapsed = System.currentTimeMillis() - animationStartTime;
-            animationProgress = Math.min(elapsed / (float) animationDuration, 1f);
-            
-            if (animationProgress >= 1f) {
-                isAnimating = false;
-            }
-        }
-        
-        public float getAnimationProgress() {
-            return animationProgress;
-        }
-        
-        public boolean isAnimating() {
-            return isAnimating;
-        }
-        
-        public float getEasedProgress() {
-            return (float) easeInOut(animationProgress);
-        }
-    }
-    
-    public static class FadeInComponent extends AnimatedComponent {
-        public float getAlpha() {
-            return getEasedProgress();
-        }
-    }
-    
-    public static class ScaleComponent extends AnimatedComponent {
-        private float minScale = 0.95f;
-        private float maxScale = 1.0f;
-        
-        public float getScale() {
-            float eased = getEasedProgress();
-            return minScale + (maxScale - minScale) * eased;
-        }
-    }
-    
-    public static class SlideComponent extends AnimatedComponent {
-        private float startX = 0f;
-        private float endX = 0f;
-        
-        public void setStartX(float x) {
-            this.startX = x;
-        }
-        
-        public void setEndX(float x) {
-            this.endX = x;
-        }
-        
-        public float getCurrentX() {
-            float eased = getEasedProgress();
-            return startX + (endX - startX) * eased;
-        }
+        // The classic view has always scaled its menus by weight; the modern one keeps the plain size.
+        return baseFont.deriveFont(currentViewMode == ViewMode.MODERN ? scale.getSize() : weight.getWeight() * scale.getSize());
     }
 
     public static ViewMode getViewMode() {
@@ -381,11 +291,24 @@ public final class ThemeManager {
     public static void setViewMode(ViewMode mode) {
         currentViewMode = mode;
         savePreference();
+        applyTheme();
+    }
+
+    /** Seconds between automatic refreshes; 0 when switched off. */
+    static int getRefreshSeconds() {
+        return refreshSeconds;
+    }
+
+    static void setRefreshSeconds(int seconds) {
+        refreshSeconds = seconds;
+        savePreference();
     }
 
     public static void applyTheme() {
         boolean dark = resolveDarkMode();
-        currentPalette = dark ? DARK_PALETTE : LIGHT_PALETTE;
+        currentPalette = currentViewMode == ViewMode.MODERN
+                ? dark ? MODERN_DARK_PALETTE : MODERN_LIGHT_PALETTE
+                : dark ? DARK_PALETTE : LIGHT_PALETTE;
         applyUIManagerDefaults(currentPalette);
         applyPlatformWindowAppearance();
 
@@ -438,6 +361,10 @@ public final class ThemeManager {
     }
 
     public static void applyToComponentTree(Component component) {
+        if (component instanceof ModernView modernView) {
+            modernView.applyTheme(currentPalette.isDark()); // has its own look
+            return;
+        }
         if (component instanceof JComponent jComponent) {
             styleComponent(jComponent);
         }
@@ -489,7 +416,11 @@ public final class ThemeManager {
             component.setForeground(palette.textPrimary);
         }
 
-        if (component.getBorder() instanceof javax.swing.border.TitledBorder titledBorder) {
+        javax.swing.border.Border border = component.getBorder();
+        if (border instanceof javax.swing.border.CompoundBorder compound) {
+            border = compound.getInsideBorder();
+        }
+        if (border instanceof javax.swing.border.TitledBorder titledBorder) {
             titledBorder.setTitleColor(palette.textSecondary);
         }
     }
@@ -619,8 +550,8 @@ public final class ThemeManager {
 
         // Button styling
         UIManager.put("Button.background", palette.accent);
-        UIManager.put("Button.foreground", dark ? Color.WHITE : Color.WHITE);
-        UIManager.put("Button.focus", palette.glow);
+        UIManager.put("Button.foreground", palette == MODERN_DARK_PALETTE ? palette.windowBackground : Color.WHITE);
+        UIManager.put("Button.focus", palette.accent);
         UIManager.put("Button.select", palette.surface2);
 
         if (dark) {
@@ -631,13 +562,19 @@ public final class ThemeManager {
     }
 
     private static void startSystemThemeWatcher() {
+        // Asking the system starts a small program, so it happens off the Swing thread.
         Timer timer = new Timer(10000, e -> {
             if (currentMode == ThemeMode.SYSTEM) {
-                boolean wasDark = currentPalette.isDark();
-                boolean isDark = isSystemDarkMode();
-                if (wasDark != isDark) {
-                    applyTheme();
-                }
+                Thread check = new Thread(() -> {
+                    boolean dark = isSystemDarkMode();
+                    SwingUtilities.invokeLater(() -> {
+                        if (currentMode == ThemeMode.SYSTEM && currentPalette.isDark() != dark) {
+                            applyTheme();
+                        }
+                    });
+                }, "system theme check");
+                check.setDaemon(true);
+                check.start();
             }
         });
         timer.setRepeats(true);
@@ -650,10 +587,11 @@ public final class ThemeManager {
             try (InputStream input = Files.newInputStream(PREFERENCES_PATH)) {
                 properties.load(input);
                 currentMode = ThemeMode.fromLabel(properties.getProperty("theme", ThemeMode.SYSTEM.getLabel()));
-                currentViewMode = ViewMode.fromLabel(properties.getProperty("view", ViewMode.TABBED.getLabel()));
-            } catch (IOException e) {
+                currentViewMode = ViewMode.fromLabel(properties.getProperty("view", ViewMode.MODERN.getLabel()));
+                refreshSeconds = Integer.parseInt(properties.getProperty("refresh", String.valueOf(refreshSeconds)));
+            } catch (IOException | IllegalArgumentException e) {
                 currentMode = ThemeMode.SYSTEM;
-                currentViewMode = ViewMode.TABBED;
+                currentViewMode = ViewMode.MODERN;
             }
         }
     }
@@ -669,6 +607,7 @@ public final class ThemeManager {
             }
             properties.setProperty("theme", currentMode.getLabel());
             properties.setProperty("view", currentViewMode.getLabel());
+            properties.setProperty("refresh", String.valueOf(refreshSeconds));
             try (OutputStream output = Files.newOutputStream(PREFERENCES_PATH)) {
                 properties.store(output, "Specs preferences");
             }

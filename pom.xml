@@ -16,16 +16,25 @@
         <maven.compiler.release>17</maven.compiler.release>
     </properties>
 
+    <repositories>
+        <repository>
+            <id>in-project</id>
+            <url>file://${project.basedir}/lib/repo</url>
+        </repository>
+    </repositories>
+
     <dependencies>
+        <!-- Reads the hardware. Source: https://github.com/qcom-toolbox/Specs-API -->
         <dependency>
-            <groupId>com.github.oshi</groupId>
-            <artifactId>oshi-core</artifactId>
-            <version>6.9.3</version>
+            <groupId>com.qcom-toolbox</groupId>
+            <artifactId>specs-api</artifactId>
+            <version>3.0.0</version>
         </dependency>
+        <!-- Lets Specs-API call the operating system. -->
         <dependency>
-            <groupId>org.slf4j</groupId>
-            <artifactId>slf4j-jdk14</artifactId>
-            <version>2.0.7</version>
+            <groupId>net.java.dev.jna</groupId>
+            <artifactId>jna</artifactId>
+            <version>5.18.1</version>
         </dependency>
         <dependency>
             <groupId>com.miglayout</groupId>
@@ -73,6 +82,9 @@
                             <transformers>
                                 <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
                                     <mainClass>Main</mainClass>
+                                    <manifestEntries>
+                                        <Enable-Native-Access>ALL-UNNAMED</Enable-Native-Access>
+                                    </manifestEntries>
                                 </transformer>
                             </transformers>
                             <createDependencyReducedPom>false</createDependencyReducedPom>
