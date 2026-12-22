@@ -6,7 +6,6 @@ import java.util.Objects;
 
 public class InfoPanel {
     private static final java.util.Map<String, ImageIcon> iconCache = new java.util.concurrent.ConcurrentHashMap<>();
-    private static final java.util.Map<String, ImageIcon> scaledIconCache = new java.util.concurrent.ConcurrentHashMap<>();
 
     // General method to load an icon from a path
     private static ImageIcon loadIcon(String path) {
@@ -182,81 +181,32 @@ public class InfoPanel {
         return loadIcon(iconPath);
     }
 
+    /** One box of the classic view, laid out as it was in version 2.0.1. */
     public static JPanel createInfoPanel(String title, String info, ImageIcon icon) {
-        JPanel panel = new JPanel(new BorderLayout(24, 16));
-        panel.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createEmptyBorder(24, 24, 24, 24),
-                BorderFactory.createTitledBorder(title)
-        ));
+        JPanel panel = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        panel.setBorder(BorderFactory.createTitledBorder(title));
 
-        ImageIcon scaledIcon = scaleIcon(icon, 64);
-        JLabel iconLabel = new JLabel(scaledIcon);
-        iconLabel.setBorder(BorderFactory.createEmptyBorder(0, 8, 0, 16));
-        iconLabel.setHorizontalAlignment(SwingConstants.CENTER);
-        iconLabel.setVerticalAlignment(SwingConstants.TOP);
+        JLabel iconLabel = new JLabel(icon);
+        iconLabel.setBorder(BorderFactory.createEmptyBorder(0, 5, 0, 5));
 
-        JTextPane textPane = createInfoTextPane(info);
+        JTextPane textPane = new JTextPane();
+        textPane.setText(info);
+        textPane.setEditable(false);
+        textPane.setFont(new Font("Monospaced", Font.PLAIN, 14));
+        textPane.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+        textPane.setFocusable(false);
+        textPane.setOpaque(false);
 
-        JPanel content = new JPanel(new BorderLayout());
-        content.setOpaque(false);
-        content.add(iconLabel, BorderLayout.WEST);
-        content.add(scrollable(textPane), BorderLayout.CENTER);
-
-        panel.add(content, BorderLayout.CENTER);
-        ThemeManager.applyToComponentTree(panel);
+        panel.add(iconLabel);
+        panel.add(textPane);
         return panel;
     }
 
     public static void updateInfoPanel(JPanel panel, String info, ImageIcon icon) {
-        Component[] components = panel.getComponents();
-        if (components.length == 0 || !(components[0] instanceof JPanel content)) {
-            return;
+        ((JLabel) panel.getComponent(0)).setIcon(icon);
+        JTextPane textPane = (JTextPane) panel.getComponent(1);
+        if (!textPane.getText().replace("\r", "").equals(info)) {
+            textPane.setText(info);
         }
-
-        Component[] contentChildren = content.getComponents();
-        for (Component child : contentChildren) {
-            if (child instanceof JLabel iconLabel) {
-                ImageIcon scaledIcon = scaleIcon(icon, 64);
-                iconLabel.setIcon(scaledIcon);
-            } else if (child instanceof JScrollPane scrollPane && scrollPane.getViewport().getView() instanceof JTextPane textPane
-                    && !textPane.getText().replace("\r", "").equals(info)) {
-                Point position = scrollPane.getViewport().getViewPosition();
-                textPane.setText(info);
-                SwingUtilities.invokeLater(() -> scrollPane.getViewport().setViewPosition(position));
-            }
-        }
-    }
-
-    /** Looks like the text alone, but keeps the last lines reachable in a small window. */
-    private static JScrollPane scrollable(JTextPane textPane) {
-        ((javax.swing.text.DefaultCaret) textPane.getCaret()).setUpdatePolicy(javax.swing.text.DefaultCaret.NEVER_UPDATE);
-        JScrollPane scrollPane = new JScrollPane(textPane);
-        scrollPane.setBorder(BorderFactory.createEmptyBorder());
-        scrollPane.setVerticalScrollBar(Ui.thinScrollBar());
-        scrollPane.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
-        return scrollPane;
-    }
-
-    private static JTextPane createInfoTextPane(String info) {
-        JTextPane textPane = new JTextPane();
-        textPane.setText(info);
-        textPane.setEditable(false);
-        textPane.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 15));
-        textPane.setBackground(new Color(0, 0, 0, 0));
-        textPane.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
-        textPane.setFocusable(false);
-        textPane.setOpaque(false);
-        return textPane;
-    }
-
-    private static ImageIcon scaleIcon(ImageIcon icon, int size) {
-        if (icon == null || icon.getIconWidth() <= 0) {
-            return icon;
-        }
-        String cacheKey = icon.toString() + "_" + size;
-        return scaledIconCache.computeIfAbsent(cacheKey, k -> {
-            Image scaled = icon.getImage().getScaledInstance(size, size, Image.SCALE_SMOOTH);
-            return new ImageIcon(scaled);
-        });
     }
 }

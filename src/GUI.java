@@ -12,6 +12,7 @@ public class GUI {
     private static JPanel view;
 
     public static void main(String[] args) {
+        System.setProperty("sun.awt.noerasebackground", "true"); // no flashing while the window is resized
 
         icon = new ImageIcon(Objects.requireNonNull(GUI.class.getResource("/icon/Icon 128x128.png")));
         try {
@@ -21,22 +22,29 @@ public class GUI {
             System.exit(1);
         }
         jframe.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        jframe.setSize(1000, 700);
-        jframe.setMinimumSize(new Dimension(640, 400));
+        boolean classic = ThemeManager.getViewMode() == ThemeManager.ViewMode.CLASSIC;
+        jframe.setSize(classic ? new Dimension(1200, 600) : new Dimension(1100,
+                Math.min(890, GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds().height))); // every tile
+        jframe.setMinimumSize(new Dimension(480, 360));
         jframe.setLocationRelativeTo(null);
         jframe.setIconImage(icon.getImage());
-        jframe.setLayout(new BorderLayout());
 
+        ThemeManager.initialize();
         view = createView();
         jframe.add(view, BorderLayout.CENTER);
-
         jframe.setJMenuBar(createMenuBar());
-
-        ThemeManager.initialize(jframe);
 
         jframe.setVisible(true);
 
         Refresh.start();
+    }
+
+    /** Colours are fixed when a menu is made, so a new theme needs new menus. */
+    static void themeChanged() {
+        if (view != null) {
+            jframe.setJMenuBar(createMenuBar());
+            jframe.revalidate();
+        }
     }
 
     private static JPanel createView() {
@@ -45,11 +53,10 @@ public class GUI {
 
     private static JMenuBar createMenuBar() {
         JMenuBar menuBar = new JMenuBar();
-        int above = ThemeManager.getViewMode() == ThemeManager.ViewMode.MODERN ? 0 : ThemeManager.SPACING_SM;
-        menuBar.setBorder(BorderFactory.createEmptyBorder(above, ThemeManager.SPACING_MD, above, ThemeManager.SPACING_MD));
-        menuBar.setFont(ThemeManager.getFont(ThemeManager.FontScale.BODY, ThemeManager.FontWeight.REGULAR));
-        menuBar.setBackground(ThemeManager.getPalette().panelBackground);
-        
+        if (ThemeManager.getViewMode() == ThemeManager.ViewMode.MODERN) {
+            menuBar.setBorder(BorderFactory.createEmptyBorder(0, 12, 0, 12));
+        }
+
         JMenu fileMenu = createStyledMenu("File");
 
         JMenuItem refreshMenuItem = createStyledMenuItem("Refresh");
@@ -128,51 +135,40 @@ public class GUI {
     }
 
     private static JMenu createStyledMenu(String text) {
-        JMenu menu = new JMenu(text);
-        menu.setFont(ThemeManager.getFont(ThemeManager.FontScale.BODY, ThemeManager.FontWeight.MEDIUM));
-        menu.setBorder(BorderFactory.createEmptyBorder(ThemeManager.SPACING_SM, 
-                                                     ThemeManager.SPACING_MD, 
-                                                     ThemeManager.SPACING_SM, 
-                                                     ThemeManager.SPACING_MD));
-        menu.setBackground(new Color(0, 0, 0, 0));
-        return menu;
+        return styled(new JMenu(text));
     }
 
     private static JMenuItem createStyledMenuItem(String text) {
-        JMenuItem item = new JMenuItem(text);
-        item.setFont(ThemeManager.getFont(ThemeManager.FontScale.BODY, ThemeManager.FontWeight.REGULAR));
-        item.setBorder(BorderFactory.createEmptyBorder(ThemeManager.SPACING_SM, 
-                                                     ThemeManager.SPACING_LG, 
-                                                     ThemeManager.SPACING_SM, 
-                                                     ThemeManager.SPACING_LG));
-        item.setBackground(new Color(0, 0, 0, 0));
-        return item;
+        return styled(new JMenuItem(text));
     }
 
     private static JRadioButtonMenuItem createStyledRadioButtonMenuItem(String text) {
-        JRadioButtonMenuItem item = new JRadioButtonMenuItem(text);
-        item.setFont(ThemeManager.getFont(ThemeManager.FontScale.BODY, ThemeManager.FontWeight.REGULAR));
-        item.setBorder(BorderFactory.createEmptyBorder(ThemeManager.SPACING_SM, 
-                                                     ThemeManager.SPACING_LG, 
-                                                     ThemeManager.SPACING_SM, 
-                                                     ThemeManager.SPACING_LG));
-        item.setBackground(new Color(0, 0, 0, 0));
+        return styled(new JRadioButtonMenuItem(text));
+    }
+
+    /** The classic view keeps Java's own menus. */
+    private static <T extends JMenuItem> T styled(T item) {
+        if (ThemeManager.getViewMode() == ThemeManager.ViewMode.MODERN) {
+            item.setFont(Ui.text(14));
+            item.setBorder(BorderFactory.createEmptyBorder(8, 12, 8, 12));
+        }
         return item;
     }
 
     private static JPanel createClassicPanel() {
-        SpecsTab.clearPanels();
-
         JPanel panel = new JPanel(new GridLayout(2, 2, 10, 10));
-        panel.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
-
-        for (SpecsTab tab : SpecsTab.getTabs()) {
-            JPanel infoPanel = InfoPanel.createInfoPanel(tab.getTitle(), tab.getContent(), tab.getIcon());
-            SpecsTab.bindPanel(tab.getId(), infoPanel);
-            panel.add(infoPanel);
+        for (SpecsTab tab : SpecsTab.ALL) {
+            panel.add(Specs.isReady() ? InfoPanel.createInfoPanel(tab.title(), tab.text().get(), tab.icon().get())
+                    : InfoPanel.createInfoPanel(tab.title(), "", null));
         }
-
         return panel;
+    }
+
+    private static void refreshClassicPanel() {
+        for (int i = 0; i < SpecsTab.ALL.size(); i++) {
+            SpecsTab tab = SpecsTab.ALL.get(i);
+            InfoPanel.updateInfoPanel((JPanel) view.getComponent(i), tab.text().get(), tab.icon().get());
+        }
     }
 
     /** Shows what was just read. */
@@ -180,18 +176,17 @@ public class GUI {
         if (view instanceof ModernView modern) {
             modern.showReadings(rescanned);
         } else {
-            SpecsTab.refreshAll();
+            refreshClassicPanel();
         }
     }
 
     static void switchViewMode(ThemeManager.ViewMode mode) {
-        ThemeManager.setViewMode(mode);
         jframe.remove(view);
+        view = null;
+        ThemeManager.setViewMode(mode);
         view = createView();
         jframe.add(view, BorderLayout.CENTER);
-        jframe.setJMenuBar(createMenuBar());
-        ThemeManager.applyToWindow(jframe);
-        jframe.revalidate();
+        themeChanged();
         jframe.repaint();
     }
 }

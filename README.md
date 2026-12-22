@@ -29,7 +29,7 @@ Switch between them with File > Settings > View.
 
 # Features :
 
-**Two views :** Modern shows every part of your PC on one page; click a part for all its details. Classic is the original four boxes.  
+**Two views :** Modern shows every part of your PC as a tile and fits any window size; click a part for all its details. Classic is the original window: system, CPU, GPU and RAM.  
 **All your hardware :** System, processor, graphics, memory, storage, displays, network, motherboard, battery and devices.  
 **Live readings :** Load, clocks, temperatures, power and traffic, with graphs. The Sensors page keeps the lowest, highest and average of each.  
 **Search :** Press Ctrl+F to find any detail. Click a value to copy it.  

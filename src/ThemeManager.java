@@ -101,42 +101,6 @@ public final class ThemeManager {
         }
     }
 
-    private static final Palette LIGHT_PALETTE = new Palette(
-            new Color(250, 252, 255),
-            new Color(255, 255, 255),
-            new Color(30, 41, 59),
-            new Color(71, 85, 105),
-            new Color(203, 213, 225),
-            new Color(255, 255, 255),
-            new Color(241, 245, 249),
-            new Color(99, 102, 241),
-            new Color(250, 252, 255),
-            new Color(245, 248, 252),
-            new Color(230, 235, 242),
-            new Color(34, 197, 94),
-            new Color(234, 179, 8),
-            new Color(239, 68, 68),
-            new Color(99, 102, 241)
-    );
-
-    private static final Palette DARK_PALETTE = new Palette(
-            new Color(15, 17, 28),
-            new Color(28, 30, 42),
-            new Color(235, 240, 250),
-            new Color(156, 172, 195),
-            new Color(55, 60, 75),
-            new Color(28, 30, 42),
-            new Color(20, 22, 35),
-            new Color(129, 140, 248),
-            new Color(28, 30, 42),
-            new Color(35, 38, 52),
-            new Color(45, 48, 65),
-            new Color(74, 222, 128),
-            new Color(250, 204, 21),
-            new Color(248, 113, 113),
-            new Color(129, 140, 248)
-    );
-
     // The modern view borrows its colours from a circuit board: green solder mask and copper.
     private static final Palette MODERN_LIGHT_PALETTE = new Palette(
             new Color(0xEFF2F1),
@@ -179,7 +143,7 @@ public final class ThemeManager {
     );
 
     private static ThemeMode currentMode = ThemeMode.SYSTEM;
-    private static Palette currentPalette = LIGHT_PALETTE;
+    private static Palette currentPalette = MODERN_LIGHT_PALETTE;
     private static ViewMode currentViewMode = ViewMode.MODERN;
     private static int refreshSeconds = 2;
 
@@ -190,7 +154,7 @@ public final class ThemeManager {
     private ThemeManager() {
     }
 
-    public static void initialize(Window window) {
+    public static void initialize() {
         applyTheme();
         startSystemThemeWatcher();
     }
@@ -201,81 +165,6 @@ public final class ThemeManager {
 
     public static Palette getPalette() {
         return currentPalette;
-    }
-
-    public static Color blendColors(Color c1, Color c2, double ratio) {
-        int r = (int) (c1.getRed() * (1 - ratio) + c2.getRed() * ratio);
-        int g = (int) (c1.getGreen() * (1 - ratio) + c2.getGreen() * ratio);
-        int b = (int) (c1.getBlue() * (1 - ratio) + c2.getBlue() * ratio);
-        int a = (int) (c1.getAlpha() * (1 - ratio) + c2.getAlpha() * ratio);
-        return new Color(r, g, b, a);
-    }
-
-    // Typography System
-    public enum FontScale {
-        DISPLAY(32f),
-        HEADING_LARGE(24f),
-        HEADING_MEDIUM(20f),
-        HEADING_SMALL(18f),
-        BODY_LARGE(16f),
-        BODY(14f),
-        BODY_SMALL(13f),
-        CAPTION(12f),
-        LABEL(11f);
-
-        private final float size;
-
-        FontScale(float size) {
-            this.size = size;
-        }
-
-        public float getSize() {
-            return size;
-        }
-    }
-
-    public enum FontWeight {
-        LIGHT(0.85f),
-        REGULAR(1.0f),
-        MEDIUM(1.25f),
-        SEMIBOLD(1.5f),
-        BOLD(2.0f);
-
-        private final float weight;
-
-        FontWeight(float weight) {
-            this.weight = weight;
-        }
-
-        public float getWeight() {
-            return weight;
-        }
-    }
-
-    // Spacing Scale (4px base unit)
-    public static final int SPACING_UNIT = 4;
-    public static final int SPACING_XS = SPACING_UNIT;
-    public static final int SPACING_SM = SPACING_UNIT * 2;
-    public static final int SPACING_MD = SPACING_UNIT * 3;
-    public static final int SPACING_LG = SPACING_UNIT * 4;
-    public static final int SPACING_XL = SPACING_UNIT * 6;
-    public static final int SPACING_XXL = SPACING_UNIT * 8;
-
-    public static Font getFont(FontScale scale, FontWeight weight) {
-        String os = System.getProperty("os.name", "").toLowerCase();
-        String fontName;
-        
-        if (os.contains("mac")) {
-            fontName = "SF Pro Text";
-        } else if (os.contains("win")) {
-            fontName = "Segoe UI";
-        } else {
-            fontName = "Roboto";
-        }
-        
-        Font baseFont = new Font(fontName, Font.PLAIN, (int) scale.getSize());
-        // The classic view has always scaled its menus by weight; the modern one keeps the plain size.
-        return baseFont.deriveFont(currentViewMode == ViewMode.MODERN ? scale.getSize() : weight.getWeight() * scale.getSize());
     }
 
     public static ViewMode getViewMode() {
@@ -306,20 +195,21 @@ public final class ThemeManager {
 
     public static void applyTheme() {
         boolean dark = resolveDarkMode();
-        currentPalette = currentViewMode == ViewMode.MODERN
-                ? dark ? MODERN_DARK_PALETTE : MODERN_LIGHT_PALETTE
-                : dark ? DARK_PALETTE : LIGHT_PALETTE;
-        applyUIManagerDefaults(currentPalette);
+        currentPalette = dark ? MODERN_DARK_PALETTE : MODERN_LIGHT_PALETTE;
+        CHANGED.forEach(key -> UIManager.put(key, null)); // back to Java's own look, which is all the classic view uses
+        CHANGED.clear();
+        if (currentViewMode == ViewMode.MODERN) {
+            applyUIManagerDefaults(currentPalette);
+        }
         applyPlatformWindowAppearance();
 
         for (Window window : Window.getWindows()) {
             if (window instanceof RootPaneContainer) {
                 SwingUtilities.updateComponentTreeUI(window);
             }
-            applyWindowBackground(window, currentPalette.windowBackground);
-            applyToComponentTree(window);
-            window.repaint();
+            applyToWindow(window);
         }
+        GUI.themeChanged();
     }
 
     private static void applyWindowBackground(Window window, Color background) {
@@ -362,7 +252,7 @@ public final class ThemeManager {
 
     public static void applyToComponentTree(Component component) {
         if (component instanceof ModernView modernView) {
-            modernView.applyTheme(currentPalette.isDark()); // has its own look
+            modernView.applyTheme(); // has its own look
             return;
         }
         if (component instanceof JComponent jComponent) {
@@ -376,8 +266,12 @@ public final class ThemeManager {
     }
 
     public static void applyToWindow(Window window) {
-        applyWindowBackground(window, currentPalette.windowBackground);
-        applyToComponentTree(window);
+        if (currentViewMode == ViewMode.CLASSIC) {
+            applyWindowBackground(window, UIManager.getColor("control"));
+        } else {
+            applyWindowBackground(window, currentPalette.windowBackground);
+            applyToComponentTree(window);
+        }
         window.repaint();
     }
 
@@ -495,69 +389,96 @@ public final class ThemeManager {
         }
     }
 
+    private static final java.util.Set<String> CHANGED = new java.util.HashSet<>();
+
+    private static void put(String key, Object value) {
+        CHANGED.add(key);
+        UIManager.put(key, value);
+    }
+
     private static void applyUIManagerDefaults(Palette palette) {
         boolean dark = palette.isDark();
 
-        UIManager.put("Panel.background", palette.panelBackground);
-        UIManager.put("Viewport.background", palette.panelBackground);
-        UIManager.put("TextArea.background", palette.panelBackground);
-        UIManager.put("TextPane.background", palette.panelBackground);
-        UIManager.put("TextField.background", palette.panelBackground);
-        UIManager.put("ComboBox.background", palette.panelBackground);
-        UIManager.put("List.background", palette.panelBackground);
-        UIManager.put("Table.background", palette.panelBackground);
-        UIManager.put("ScrollPane.background", palette.windowBackground);
-        UIManager.put("ScrollBar.background", palette.windowBackground);
-        UIManager.put("MenuBar.background", palette.panelBackground);
-        UIManager.put("Menu.background", palette.panelBackground);
-        UIManager.put("MenuItem.background", palette.panelBackground);
-        UIManager.put("PopupMenu.background", palette.panelBackground);
-        UIManager.put("OptionPane.background", palette.panelBackground);
-        UIManager.put("Frame.background", palette.windowBackground);
-        UIManager.put("Dialog.background", palette.windowBackground);
-        UIManager.put("window", palette.windowBackground);
-        UIManager.put("control", palette.panelBackground);
+        put("Panel.background", palette.panelBackground);
+        put("Viewport.background", palette.panelBackground);
+        put("TextArea.background", palette.panelBackground);
+        put("TextPane.background", palette.panelBackground);
+        put("TextField.background", palette.panelBackground);
+        put("ComboBox.background", palette.panelBackground);
+        put("List.background", palette.panelBackground);
+        put("Table.background", palette.panelBackground);
+        put("ScrollPane.background", palette.windowBackground);
+        put("ScrollBar.background", palette.windowBackground);
+        put("MenuBar.background", palette.panelBackground);
+        put("Menu.background", palette.panelBackground);
+        put("MenuItem.background", palette.panelBackground);
+        put("PopupMenu.background", palette.panelBackground);
+        put("OptionPane.background", palette.panelBackground);
+        put("Frame.background", palette.windowBackground);
+        put("Dialog.background", palette.windowBackground);
+        put("window", palette.windowBackground);
+        put("control", palette.panelBackground);
 
-        UIManager.put("Panel.foreground", palette.textPrimary);
-        UIManager.put("Label.foreground", palette.textPrimary);
-        UIManager.put("TextArea.foreground", palette.textPrimary);
-        UIManager.put("TextPane.foreground", palette.textPrimary);
-        UIManager.put("TextField.foreground", palette.textPrimary);
-        UIManager.put("Menu.foreground", palette.textPrimary);
-        UIManager.put("MenuItem.foreground", palette.textPrimary);
-        UIManager.put("OptionPane.messageForeground", palette.textPrimary);
+        for (String menu : new String[]{"Menu", "MenuItem", "RadioButtonMenuItem"}) {
+            put(menu + ".background", palette.panelBackground);
+            put(menu + ".foreground", palette.textPrimary);
+            put(menu + ".selectionBackground", palette.surface3);
+            put(menu + ".selectionForeground", palette.textPrimary);
+            put(menu + ".acceleratorForeground", palette.textSecondary);
+            put(menu + ".acceleratorSelectionForeground", palette.textSecondary);
+            put(menu + ".borderPainted", false);
+        }
+        put("PopupMenu.border", BorderFactory.createLineBorder(palette.border));
+        put("Separator.foreground", palette.border);
+        put("Separator.background", palette.panelBackground);
+        put("TextField.caretForeground", palette.textPrimary);
+        put("ComboBox.foreground", palette.textPrimary);
+        put("List.foreground", palette.textPrimary);
+        put("ToolTip.background", palette.panelBackground);
+        put("ToolTip.foreground", palette.textPrimary);
+        put("ToolTip.border", BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(palette.border),
+                BorderFactory.createEmptyBorder(4, 8, 4, 8)));
 
-        UIManager.put("TabbedPane.background", palette.windowBackground);
-        UIManager.put("TabbedPane.foreground", palette.textPrimary);
-        UIManager.put("TabbedPane.selected", palette.tabSelected);
-        UIManager.put("TabbedPane.contentAreaColor", palette.windowBackground);
-        UIManager.put("TabbedPane.unselectedBackground", palette.tabBackground);
-        UIManager.put("TabbedPane.highlight", palette.accent);
-        UIManager.put("TabbedPane.focus", palette.accent);
-        UIManager.put("TabbedPane.borderHightlightColor", palette.border);
-        UIManager.put("TabbedPane.darkShadow", palette.border);
-        UIManager.put("TabbedPane.shadow", palette.border);
+        put("Panel.foreground", palette.textPrimary);
+        put("Label.foreground", palette.textPrimary);
+        put("TextArea.foreground", palette.textPrimary);
+        put("TextPane.foreground", palette.textPrimary);
+        put("TextField.foreground", palette.textPrimary);
+        put("Menu.foreground", palette.textPrimary);
+        put("MenuItem.foreground", palette.textPrimary);
+        put("OptionPane.messageForeground", palette.textPrimary);
+
+        put("TabbedPane.background", palette.windowBackground);
+        put("TabbedPane.foreground", palette.textPrimary);
+        put("TabbedPane.selected", palette.tabSelected);
+        put("TabbedPane.contentAreaColor", palette.windowBackground);
+        put("TabbedPane.unselectedBackground", palette.tabBackground);
+        put("TabbedPane.highlight", palette.accent);
+        put("TabbedPane.focus", palette.accent);
+        put("TabbedPane.borderHightlightColor", palette.border);
+        put("TabbedPane.darkShadow", palette.border);
+        put("TabbedPane.shadow", palette.border);
 
         // Modern scrollbar styling with enhanced appearance
-        UIManager.put("ScrollBar.width", 14);
-        UIManager.put("ScrollBar.thumb", dark ? new Color(90, 95, 110) : new Color(170, 175, 190));
-        UIManager.put("ScrollBar.thumbDarkShadow", dark ? new Color(70, 75, 85) : new Color(150, 155, 170));
-        UIManager.put("ScrollBar.thumbShadow", dark ? new Color(80, 85, 95) : new Color(160, 165, 180));
-        UIManager.put("ScrollBar.track", palette.windowBackground);
-        UIManager.put("ScrollBar.trackHighlight", palette.tabBackground);
-        UIManager.put("ScrollBar.foreground", dark ? new Color(90, 95, 110) : new Color(170, 175, 190));
-        UIManager.put("ScrollBar.background", palette.windowBackground);
+        put("ScrollBar.width", 14);
+        put("ScrollBar.thumb", dark ? new Color(90, 95, 110) : new Color(170, 175, 190));
+        put("ScrollBar.thumbDarkShadow", dark ? new Color(70, 75, 85) : new Color(150, 155, 170));
+        put("ScrollBar.thumbShadow", dark ? new Color(80, 85, 95) : new Color(160, 165, 180));
+        put("ScrollBar.track", palette.windowBackground);
+        put("ScrollBar.trackHighlight", palette.tabBackground);
+        put("ScrollBar.foreground", dark ? new Color(90, 95, 110) : new Color(170, 175, 190));
+        put("ScrollBar.background", palette.windowBackground);
 
         // Button styling
-        UIManager.put("Button.background", palette.accent);
-        UIManager.put("Button.foreground", palette == MODERN_DARK_PALETTE ? palette.windowBackground : Color.WHITE);
-        UIManager.put("Button.focus", palette.accent);
-        UIManager.put("Button.select", palette.surface2);
+        put("Button.background", palette.accent);
+        put("Button.foreground", palette == MODERN_DARK_PALETTE ? palette.windowBackground : Color.WHITE);
+        put("Button.focus", palette.accent);
+        put("Button.select", palette.surface2);
 
         if (dark) {
-            UIManager.put("nimbusBase", palette.panelBackground);
-            UIManager.put("nimbusBlueGrey", palette.tabBackground);
-            UIManager.put("control", palette.panelBackground);
+            put("nimbusBase", palette.panelBackground);
+            put("nimbusBlueGrey", palette.tabBackground);
+            put("control", palette.panelBackground);
         }
     }
 

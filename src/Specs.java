@@ -63,18 +63,6 @@ public class Specs {
         return version.replace("-", " ");
     }
 
-    /** The version people know: "26H2 (build 26300)" rather than "10.0". */
-    public static String getOperatingSystemRelease() {
-        if (osName().contains("win") && hardware.os.version != null) {
-            return hardware.os.version + (hardware.os.build == null ? "" : " (build " + hardware.os.build + ")");
-        }
-        return getOperatingSystemVersion();
-    }
-
-    public static String getComputerName() {
-        return or(hardware.os.hostname, UNKNOWN);
-    }
-
     /** The adapter that carries traffic: connected and real before connected and virtual. */
     static Hardware.Network mainNetwork() {
         Hardware.Network best = null;
@@ -89,13 +77,14 @@ public class Specs {
         return best;
     }
 
-    public static String getNetworkType() {
-        Hardware.Network n = mainNetwork();
-        return n == null ? "Not connected" : "Wi-Fi".equals(n.kind) ? "WiFi" : or(n.kind, UNKNOWN);
-    }
-
     public static String getCpuName() {
         return shortCpuName(or(hardware.cpu.name, "Unknown CPU"));
+    }
+
+    /** The name as the maker writes it, for the classic view: "12th Gen Intel Core i5-12500T". */
+    static String getCpuFullName() {
+        return or(hardware.cpu.name, "Unknown CPU").replaceAll("\\(.*?\\)", "")
+                .replaceAll("(?i)\\s*(CPU)?\\s*@\\s*\\d+(\\.\\d+)?\\s*GHz", "").replaceAll("\\s+", " ").trim();
     }
 
     /** "Intel(R) Core(TM) i5-12500T CPU @ 2.00GHz" → "Intel Core i5-12500T". */
@@ -107,37 +96,12 @@ public class Specs {
                 .replaceAll("\\s+", " ").trim();
     }
 
-    public static String getCpuArch() {
-        return or(hardware.cpu.architecture, UNKNOWN);
-    }
-
     public static int getCpuCores() {
         return hardware.cpu.cores == null ? getCpuThreads() : hardware.cpu.cores;
     }
 
     public static int getCpuThreads() {
         return hardware.cpu.threads == null ? Runtime.getRuntime().availableProcessors() : hardware.cpu.threads;
-    }
-
-    public static long getCpuBaseClock() {
-        return hardware.cpu.baseHz == null ? 0 : hardware.cpu.baseHz;
-    }
-
-    public static long getCpuCurrentClock() {
-        return live == null || live.cpuHz == null ? 0 : live.cpuHz.longValue();
-    }
-
-    public static String getCpuCache(int level) {
-        Long bytes = hardware.cpu.cacheTotal(level);
-        return bytes == null ? UNKNOWN : com.qcomtoolbox.specsapi.Report.bytes(bytes);
-    }
-
-    public static String getCpuSupportedTechnologies() {
-        return hardware.cpu.features.isEmpty() ? UNKNOWN : String.join(", ", hardware.cpu.features);
-    }
-
-    public static boolean supportsHyperThreading() {
-        return getCpuThreads() > getCpuCores();
     }
 
     public static List<GpuInfo> getAllGpus() {
@@ -156,14 +120,6 @@ public class Specs {
     public static String getGpuVram() {
         List<GpuInfo> gpus = getAllGpus();
         return String.valueOf(gpus.isEmpty() ? 0 : gpus.get(0).getVram());
-    }
-
-    public static String getGpuDisplayManager() {
-        return or(hardware.os.displayServer, UNKNOWN);
-    }
-
-    public static String getGpuSupportedTechnologies() {
-        return hardware.gpus.isEmpty() ? UNKNOWN : or(hardware.gpus.get(0).api, UNKNOWN);
     }
 
     public static long getRamSize() {
@@ -192,22 +148,8 @@ public class Specs {
         return speed.equals(UNKNOWN) ? speed : speed + " MT/s";
     }
 
-    public static String getRamModules() {
-        int fitted = hardware.memory.modules.size();
-        Integer slots = hardware.memory.slots;
-        return fitted == 0 ? UNKNOWN : slots == null || slots < fitted ? String.valueOf(fitted) : fitted + " of " + slots + " slots";
-    }
-
-    public static String getRamRanks() {
-        return modules(m -> m.ranks);
-    }
-
     public static String getDdrVersion() {
         return modules(m -> m.type);
-    }
-
-    public static String getFormFactor() {
-        return modules(m -> m.formFactor);
     }
 
     public static class GpuInfo {

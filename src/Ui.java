@@ -95,6 +95,30 @@ final class Ui {
         return s.substring(0, end).trim() + "\u2026";
     }
 
+    /** Breaks facts between the dots, or between words, and cuts what does not fit in the given number of lines. */
+    static List<String> lines(String s, FontMetrics metrics, int width, int most) {
+        List<String> lines = new ArrayList<>();
+        String rest = s;
+        while (lines.size() < most - 1 && metrics.stringWidth(rest) > width) {
+            int end = -1;
+            for (String gap : new String[]{" \u00B7 ", " "}) {
+                for (int i = rest.indexOf(gap); i > 0 && metrics.stringWidth(rest.substring(0, i)) <= width; i = rest.indexOf(gap, i + 1)) {
+                    end = i;
+                }
+                if (end > 0) {
+                    lines.add(rest.substring(0, end));
+                    rest = rest.substring(end + gap.length());
+                    break;
+                }
+            }
+            if (end < 0) {
+                break;
+            }
+        }
+        lines.add(fit(rest, metrics, width));
+        return lines;
+    }
+
     static void right(Graphics2D g, String s, int rightEdge, int baseline) {
         g.drawString(s, rightEdge - g.getFontMetrics().stringWidth(s), baseline);
     }
@@ -166,7 +190,18 @@ final class Ui {
 
         static Art of(ImageIcon logo, Glyph glyph) {
             boolean known = logo != null && logo.getIconWidth() > 0 && !logo.toString().contains("Unknown");
-            return new Art(known ? logo : null, glyph);
+            return new Art(known ? large(logo) : null, glyph);
+        }
+
+        private static final Map<String, ImageIcon> LARGE = new HashMap<>();
+
+        /** The same logo with more pixels, where there is one. */
+        private static ImageIcon large(ImageIcon logo) {
+            return LARGE.computeIfAbsent(logo.toString(), path -> {
+                String file = path.substring(path.lastIndexOf('/') + 1).replace("%20", " ").replace(" 128x128", "");
+                java.net.URL url = Ui.class.getResource("/icon/large/" + file);
+                return url == null ? logo : new ImageIcon(url);
+            });
         }
 
         void paint(Graphics2D g, int x, int y, int size) {
@@ -206,7 +241,6 @@ final class Ui {
 
     /** One column, scrolled vertically, as wide as the window. */
     static final class Page extends JPanel implements Scrollable, Flow {
-        private static final int MARGIN = 24;
         /** Run after every reading. */
         final List<Runnable> live = new ArrayList<>();
 
@@ -222,7 +256,11 @@ final class Ui {
         }
 
         private int inner(int width) {
-            return Math.max(200, Math.min(width - MARGIN * 2, 1240));
+            return Math.max(200, width - margin(width) * 2);
+        }
+
+        private static int margin(int width) {
+            return width < 700 ? 12 : 24;
         }
 
         @Override
@@ -243,7 +281,7 @@ final class Ui {
         @Override
         public void doLayout() {
             int width = inner(getWidth());
-            int x = Math.max(MARGIN, (getWidth() - width) / 2);
+            int x = margin(getWidth());
             int y = 16;
             for (Component c : getComponents()) {
                 int h = heightOf(c, width);
@@ -344,6 +382,9 @@ final class Ui {
 
     /** A real button, for keyboards and screen readers, that draws itself. */
     abstract static class Clickable extends JButton {
+        /** The ring shows people who use Tab where they are; nobody else needs it. */
+        boolean byKeyboard;
+
         Clickable(String accessibleName, Runnable action) {
             getAccessibleContext().setAccessibleName(accessibleName);
             setContentAreaFilled(false);
@@ -356,8 +397,9 @@ final class Ui {
             addFocusListener(new java.awt.event.FocusAdapter() {
                 @Override
                 public void focusGained(java.awt.event.FocusEvent e) {
-                    if (e.getCause() == java.awt.event.FocusEvent.Cause.TRAVERSAL_FORWARD
-                            || e.getCause() == java.awt.event.FocusEvent.Cause.TRAVERSAL_BACKWARD) {
+                    byKeyboard = e.getCause() == java.awt.event.FocusEvent.Cause.TRAVERSAL_FORWARD
+                            || e.getCause() == java.awt.event.FocusEvent.Cause.TRAVERSAL_BACKWARD;
+                    if (byKeyboard) {
                         if (getParent() instanceof JComponent parent) {
                             parent.scrollRectToVisible(getBounds());
                         }
@@ -380,7 +422,7 @@ final class Ui {
         protected void paintComponent(Graphics graphics) {
             Graphics2D g = smooth(graphics);
             draw(g);
-            if (isFocusOwner()) {
+            if (isFocusOwner() && byKeyboard) {
                 g.setColor(colors().accent);
                 g.setStroke(new BasicStroke(2));
                 g.draw(new RoundRectangle2D.Double(1.5, 1.5, getWidth() - 3, getHeight() - 3, 10, 10));
@@ -554,7 +596,6 @@ final class Ui {
     }
 
     static final class Stats extends JPanel implements Flow {
-        private static final int CELL = 132;
         private final List<Stat> stats;
 
         Stats(List<Stat> stats) {
@@ -562,13 +603,17 @@ final class Ui {
             setOpaque(false);
         }
 
-        private static int perRow(int width) {
-            return Math.max(1, width / CELL);
+        private long shown() {
+            return stats.stream().filter(s -> s.value.get() != null).count();
+        }
+
+        private int perRow(int width) {
+            return (int) Math.max(1, Math.min(shown(), width / 132));
         }
 
         @Override
         public int heightFor(int width) {
-            long shown = stats.stream().filter(s -> s.value.get() != null).count();
+            long shown = shown();
             return (int) ((shown + perRow(width) - 1) / perRow(width)) * 52;
         }
 
@@ -576,19 +621,21 @@ final class Ui {
         protected void paintComponent(Graphics graphics) {
             Graphics2D g = smooth(graphics);
             int i = 0;
+            int perRow = perRow(getWidth());
+            int cell = Math.min(240, getWidth() / perRow);
             for (Stat stat : stats) {
                 String value = stat.value.get();
                 if (value == null) {
                     continue;
                 }
-                int x = i % perRow(getWidth()) * CELL;
-                int y = i / perRow(getWidth()) * 52;
+                int x = i % perRow * cell;
+                int y = i / perRow * 52;
                 g.setFont(text(12));
                 g.setColor(colors().textSecondary);
                 g.drawString(stat.label, x, y + 14);
                 g.setFont(strong(17));
                 g.setColor(colors().textPrimary);
-                g.drawString(fit(value, g.getFontMetrics(), CELL - 10), x, y + 37);
+                g.drawString(fit(value, g.getFontMetrics(), cell - 10), x, y + 37);
                 i++;
             }
             g.dispose();
@@ -661,7 +708,7 @@ final class Ui {
 
         @Override
         public int heightFor(int width) {
-            return 190;
+            return Math.max(180, Math.min(280, width / 5));
         }
 
         @Override
@@ -729,7 +776,7 @@ final class Ui {
             g.drawString("Load of each thread", 18, 29);
             double[] loads = loads();
             int perRow = perRow(getWidth());
-            double cell = Math.min(56, (getWidth() - 36.0) / perRow);
+            double cell = Math.min(120, (getWidth() - 36.0) / perRow);
             g.setFont(text(10));
             for (int i = 0; i < loads.length; i++) {
                 double x = 18 + i % perRow * cell;
@@ -859,8 +906,8 @@ final class Ui {
         };
     }
 
-    static JScrollPane scroll(Page page) {
-        JScrollPane pane = new JScrollPane(page, JScrollPane.VERTICAL_SCROLLBAR_ALWAYS, JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+    static JScrollPane scroll() {
+        JScrollPane pane = new JScrollPane(JScrollPane.VERTICAL_SCROLLBAR_ALWAYS, JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
         pane.setBorder(null);
         pane.setOpaque(false);
         pane.getViewport().setOpaque(false);
@@ -868,7 +915,7 @@ final class Ui {
         pane.addComponentListener(new java.awt.event.ComponentAdapter() {
             @Override
             public void componentResized(java.awt.event.ComponentEvent e) {
-                page.revalidate(); // heights depend on the width
+                pane.getViewport().getView().revalidate(); // heights depend on the width
             }
         });
         return pane;

@@ -31,6 +31,8 @@ public class ModernView extends JPanel {
     /** Sensor groups the user opened. They survive theme changes and refreshes. */
     private final Set<String> opened = new HashSet<>();
     private int sensorCount;
+    /** New hardware is waiting to be shown. */
+    private boolean stale;
 
     public ModernView() {
         super(new BorderLayout());
@@ -65,20 +67,56 @@ public class ModernView extends JPanel {
     }
 
     /** Called when the theme changes: colours are read again while rebuilding. */
-    void applyTheme(boolean dark) {
+    void applyTheme() {
+        keepingPlace(this::build);
+    }
+
+    /** Rebuilds without moving the page or dropping the keyboard's place. */
+    private void keepingPlace(Runnable rebuild) {
         int at = scroller.getVerticalScrollBar().getValue();
-        build();
-        SwingUtilities.invokeLater(() -> scroller.getVerticalScrollBar().setValue(at));
+        Component owner = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
+        String focused = owner instanceof Ui.Clickable c && c.byKeyboard && isAncestorOf(owner) ? owner.getAccessibleContext().getAccessibleName() : null;
+        rebuild.run();
+        validate();
+        scroller.getVerticalScrollBar().setValue(at);
+        if (focused != null) {
+            focus(this, focused);
+        }
+    }
+
+    private static boolean focus(Container in, String name) {
+        for (Component c : in.getComponents()) {
+            if (c instanceof Ui.Clickable && name.equals(c.getAccessibleContext().getAccessibleName())) {
+                return c.requestFocusInWindow(java.awt.event.FocusEvent.Cause.TRAVERSAL_FORWARD);
+            }
+            if (c instanceof Container inner && focus(inner, name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Replacing the page under a pressed button would lose the click, so that waits for the next reading. */
+    private static boolean mouseDown;
+
+    static {
+        Toolkit.getDefaultToolkit().addAWTEventListener(e -> {
+            if (e.getID() == java.awt.event.MouseEvent.MOUSE_PRESSED || e.getID() == java.awt.event.MouseEvent.MOUSE_RELEASED) {
+                mouseDown = e.getID() == java.awt.event.MouseEvent.MOUSE_PRESSED;
+            }
+        }, AWTEvent.MOUSE_EVENT_MASK);
     }
 
     void showReadings(boolean rescanned) {
-        if (parts.isEmpty() || rescanned) {
+        stale |= parts.isEmpty() || rescanned;
+        if (mouseDown) {
+            page.live.forEach(Runnable::run);
+        } else if (stale) {
+            stale = false;
             parts = Part.all();
-            int at = scroller.getVerticalScrollBar().getValue();
-            build();
-            SwingUtilities.invokeLater(() -> scroller.getVerticalScrollBar().setValue(at));
+            keepingPlace(this::showPage);
         } else if (place.equals(SENSORS) && sensorCount != Specs.live().sensors.size()) {
-            showPage(); // a sensor appeared or went away
+            keepingPlace(this::showPage); // a sensor appeared or went away
         } else {
             page.live.forEach(Runnable::run);
         }
@@ -100,6 +138,8 @@ public class ModernView extends JPanel {
         setBackground(Ui.colors().windowBackground);
         setOpaque(true);
         add(header(), BorderLayout.NORTH);
+        scroller = Ui.scroll();
+        add(scroller, BorderLayout.CENTER);
         showPage();
         if (typing) {
             search.requestFocusInWindow();
@@ -160,11 +200,7 @@ public class ModernView extends JPanel {
                 details(open);
             }
         }
-        if (scroller != null) {
-            remove(scroller);
-        }
-        scroller = Ui.scroll(page);
-        add(scroller, BorderLayout.CENTER);
+        scroller.setViewportView(page);
         revalidate();
         repaint();
     }
@@ -191,7 +227,7 @@ public class ModernView extends JPanel {
     // ------------------------------------------------------------------ overview
 
     private void overview() {
-        page.addLive(new Sheet(parts));
+        page.addLive(new Tiles(parts));
         for (String note : Specs.hardware().notes) {
             if (!note.contains("HWiNFO")) { // that one belongs with the sensors
                 page.add(new Note(note));
@@ -199,35 +235,60 @@ public class ModernView extends JPanel {
         }
     }
 
-    /** All rows on one surface. */
-    private final class Sheet extends Ui.Card implements Ui.Flow {
-        private static final int ROW = 74;
+    /** One tile for each part: as many columns as fit, stretched to fill the window. */
+    private final class Tiles extends JPanel implements Ui.Flow {
+        private static final int GAP = 14;
+        private static final int LOW = 132;
+        private static final int HIGH = 320;
 
-        Sheet(List<Part> parts) {
+        Tiles(List<Part> parts) {
+            super(null);
+            setOpaque(false);
             for (Part part : parts) {
-                add(new Row(part));
+                add(new Tile(part));
             }
+        }
+
+        private int columns(int width) {
+            return Math.min(getComponentCount(), width >= 1200 ? 3 : width >= 700 ? 2 : 1);
+        }
+
+        private int rows(int width) {
+            return (getComponentCount() + columns(width) - 1) / columns(width);
         }
 
         @Override
         public int heightFor(int width) {
-            return getComponentCount() * ROW + 2;
+            int room = scroller.getViewport().getHeight() - 40;
+            for (Component c : page.getComponents()) {
+                room -= c == this ? 0 : Ui.heightOf(c, width) + 16;
+            }
+            int rows = rows(width);
+            return Math.max(rows * LOW, Math.min(rows * HIGH, room - (rows - 1) * GAP)) + (rows - 1) * GAP;
         }
 
         @Override
         public void doLayout() {
-            for (int i = 0; i < getComponentCount(); i++) {
-                getComponent(i).setBounds(1, 1 + i * ROW, getWidth() - 2, ROW);
+            int columns = columns(getWidth());
+            int rows = rows(getWidth());
+            int count = getComponentCount();
+            for (int i = 0; i < count; i++) {
+                int row = i / columns;
+                int inRow = Math.min(columns, count - row * columns); // a short last row still fills the width
+                int left = i % columns * (getWidth() + GAP) / inRow;
+                int right = (i % columns + 1) * (getWidth() + GAP) / inRow - GAP;
+                int top = row * (getHeight() + GAP) / rows;
+                int bottom = (row + 1) * (getHeight() + GAP) / rows - GAP;
+                getComponent(i).setBounds(left, top, right - left, bottom - top);
             }
         }
     }
 
-    private final class Row extends Ui.Clickable {
-        private static final int NUMBERS = 170;
-        private static final int GRAPH = 150;
+    private final class Tile extends Ui.Clickable {
+        private static final int PAD = 18;
         private final Part part;
 
-        Row(Part part) {
+        Tile(Part part) {
             super(part.kind + ", " + part.name + ", " + part.facts, () -> go(part.id));
             this.part = part;
         }
@@ -237,47 +298,57 @@ public class ModernView extends JPanel {
             ThemeManager.Palette colors = Ui.colors();
             int w = getWidth();
             int h = getHeight();
-            if (hot()) {
-                Ui.round(g, 4, 4, w - 8, h - 8, 6, colors.surface1);
-            }
-            if (getY() > 1) {
-                g.setColor(colors.border);
-                g.fillRect(84, 0, w - 84, 1);
-            }
-            part.art.paint(g, 20, (h - 44) / 2, 44);
+            Ui.round(g, 0, 0, w, h, 8, hot() ? colors.accent : colors.border);
+            Ui.round(g, 1, 1, w - 2, h - 2, 7, hot() ? colors.surface1 : colors.panelBackground);
 
-            int right = w - 22;
+            // A big window gets bigger words and pictures, not just emptier tiles.
+            double zoom = Math.max(1, Math.min(1.7, Math.min(h / 150.0, w / 470.0)));
+            g.scale(zoom, zoom);
+            w = (int) (w / zoom);
+            h = (int) (h / zoom);
+
+            int icon = Math.min(Math.max(64, Math.min(96, h - 2 * PAD - 36)), w / 5);
+            part.art.paint(g, PAD, PAD, icon);
+
+            int right = w - PAD;
             String value = part.value.get();
             if (value != null) {
-                g.setFont(Ui.strong(18));
+                g.setFont(Ui.strong(20));
                 g.setColor(colors.textPrimary);
-                Ui.right(g, value, right, 35);
+                Ui.right(g, value, right, PAD + 18);
+                int taken = g.getFontMetrics().stringWidth(value);
                 String detail = part.detail.get();
                 if (detail != null) {
                     g.setFont(Ui.text(12));
                     g.setColor(colors.textSecondary);
-                    Ui.right(g, detail, right, 54);
+                    Ui.right(g, detail, right, PAD + 37);
+                    taken = Math.max(taken, g.getFontMetrics().stringWidth(detail));
                 }
-                right -= NUMBERS;
-                if (part.graph != null && w > 780) {
-                    double[] series = History.series(part.graph);
-                    g.setColor(colors.surface2);
-                    g.fillRect(right - GRAPH, h - 20, GRAPH, 1);
-                    Ui.curve(g, series, 60, Ui.top(part.rate, series), right - GRAPH, 20, GRAPH, h - 40, colors.accent, true);
-                    right -= GRAPH + 24;
-                }
+                right -= Math.max(taken, 84) + 14; // room for a longer number, so the words beside it stay put
             }
 
-            int room = right - 84;
+            int left = PAD + icon + 16;
             g.setFont(Ui.text(12));
             g.setColor(colors.textSecondary);
-            g.drawString(part.kind, 84, 21);
+            g.drawString(part.kind, left, PAD + 11);
             g.setFont(Ui.strong(16));
             g.setColor(colors.textPrimary);
-            g.drawString(Ui.fit(part.name, g.getFontMetrics(), room), 84, 41);
+            g.drawString(Ui.fit(part.name, g.getFontMetrics(), right - left), left, PAD + 32);
             g.setFont(Ui.text(13));
             g.setColor(colors.textSecondary);
-            g.drawString(Ui.fit(part.facts, g.getFontMetrics(), room), 84, 60);
+            int y = PAD + 52;
+            for (String line : Ui.lines(part.facts, g.getFontMetrics(), right - left, 2)) {
+                g.drawString(line, left, y);
+                y += 17;
+            }
+
+            if (part.graph != null) {
+                int top = PAD + Math.max(icon, 72) + 8;
+                double[] series = History.series(part.graph);
+                g.setColor(colors.surface2);
+                g.fillRect(PAD, h - 13, w - 2 * PAD, 1);
+                Ui.curve(g, series, 60, Ui.top(part.rate, series), PAD, top, w - 2 * PAD, h - 13 - top, colors.accent, true);
+            }
         }
     }
 
@@ -330,7 +401,7 @@ public class ModernView extends JPanel {
             super(null);
             this.part = part;
             setOpaque(false);
-            setPreferredSize(new Dimension(300, 92));
+            setPreferredSize(new Dimension(300, 132));
             add(new Ui.TextButton("\u2039  Overview", () -> false, () -> go(OVERVIEW)));
         }
 
@@ -343,13 +414,13 @@ public class ModernView extends JPanel {
         @Override
         protected void paintComponent(Graphics graphics) {
             Graphics2D g = Ui.smooth(graphics);
-            part.art.paint(g, 0, 42, 48);
+            part.art.paint(g, 0, 42, 84);
             g.setFont(Ui.strong(22));
             g.setColor(Ui.colors().textPrimary);
-            g.drawString(Ui.fit(part.name, g.getFontMetrics(), getWidth() - 66), 64, 64);
+            g.drawString(Ui.fit(part.name, g.getFontMetrics(), getWidth() - 104), 104, 80);
             g.setFont(Ui.text(13));
             g.setColor(Ui.colors().textSecondary);
-            g.drawString(Ui.fit(Ui.dots(part.kind, part.facts), g.getFontMetrics(), getWidth() - 66), 64, 85);
+            g.drawString(Ui.fit(Ui.dots(part.kind, part.facts), g.getFontMetrics(), getWidth() - 104), 104, 103);
             g.dispose();
         }
     }
@@ -415,9 +486,7 @@ public class ModernView extends JPanel {
                     if (!opened.remove(title)) {
                         opened.add(title);
                     }
-                    int at = scroller.getVerticalScrollBar().getValue();
-                    showPage();
-                    SwingUtilities.invokeLater(() -> scroller.getVerticalScrollBar().setValue(at));
+                    keepingPlace(ModernView.this::showPage);
                 }));
             }
             getAccessibleContext().setAccessibleName(title);
