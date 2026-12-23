@@ -112,7 +112,7 @@ Try Specs Plus By Nat 649 : https://github.com/nat649/SpecsPlus
 mvn package
 ```
 
-This makes `target/Specs.jar`. Specs-API is included in `lib/repo`. To use a newer one, build it, replace the jar there and delete `~/.m2/repository/com/qcom-toolbox/specs-api`.
+This makes `target/Specs.jar`. Specs-API is included in `lib/repo`. To use a newer one, give it a new version number, add it there and change the version in `pom.xml`. With the same number, Maven keeps using the copy it already has.
 
 # Licence :
 
