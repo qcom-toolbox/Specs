@@ -64,27 +64,30 @@ final class ValidationReport {
     private static Map<String, Object> details(Hardware hw) {
         List<Object> modules = new ArrayList<>();
         for (Hardware.Module m : hw.memory.modules) {
-            modules.add(map("slot", m.slot, "bytes", m.bytes, "type", m.type, "formFactor", m.formFactor, "manufacturer", m.manufacturer,
-                    "partNumber", m.partNumber, "ratedMts", m.ratedMts, "configuredMts", m.configuredMts, "ranks", m.ranks));
+            modules.add(map("slot", m.slot, "bank", m.bank, "bytes", m.bytes, "type", m.type, "formFactor", m.formFactor, "manufacturer", m.manufacturer,
+                    "partNumber", m.partNumber, "ratedMts", m.ratedMts, "configuredMts", m.configuredMts,
+                    "ratedCasLatency", m.ratedCasLatency, "latencyNs", m.latencyNs, "voltage", m.voltage, "ranks", m.ranks));
         }
         List<Object> gpus = new ArrayList<>();
         for (Hardware.Gpu g : hw.gpus) {
-            gpus.add(map("name", g.name, "vendor", g.vendor, "architecture", g.architecture, "vramBytes", g.vramBytes, "cores", g.cores,
+            gpus.add(map("name", g.name, "vendor", g.vendor, "architecture", g.architecture, "vramBytes", g.vramBytes,
+                    "memoryType", g.memoryType, "memoryMaker", g.memoryMaker, "memoryBytesPerSecond", g.memoryBytesPerSecond, "cores", g.cores,
                     "busWidthBits", g.busWidthBits, "maxCoreHz", g.maxCoreHz, "maxMemoryHz", g.maxMemoryHz, "powerLimitWatts", g.powerLimitWatts,
-                    "driverVersion", g.driverVersion, "driverDate", g.driverDate, "pcieMax", g.pcieMax, "api", g.api));
+                    "driverVersion", g.driverVersion, "driverDate", g.driverDate, "pcieCurrent", g.pcieCurrent, "pcieMax", g.pcieMax, "api", g.api));
         }
         List<Object> drives = new ArrayList<>();
         for (Hardware.Drive d : hw.drives) {
             if (!Boolean.TRUE.equals(d.removable)) {
                 drives.add(map("model", d.model, "vendor", d.vendor, "bus", d.bus, "kind", d.kind, "bytes", d.bytes, "link", d.link,
-                        "healthPercent", d.healthPercent, "powerOnHours", d.powerOnHours, "bytesWritten", d.bytesWritten));
+                        "healthPercent", d.healthPercent, "powerOnHours", d.powerOnHours, "powerCycles", d.powerCycles,
+                        "bytesRead", d.bytesRead, "bytesWritten", d.bytesWritten, "trim", d.trim));
             }
         }
         List<Object> displays = new ArrayList<>();
         for (Hardware.Display d : hw.displays) {
             displays.add(map("name", d.name, "manufacturer", d.manufacturer, "connection", d.connection, "width", d.width, "height", d.height,
                     "refreshHz", d.refreshHz, "nativeWidth", d.nativeWidth, "nativeHeight", d.nativeHeight, "diagonalInches", d.diagonalInches,
-                    "year", d.year, "primary", d.primary));
+                    "year", d.year, "primary", d.primary, "bitsPerPixel", d.bitsPerPixel));
         }
         List<Object> networks = new ArrayList<>();
         for (Hardware.Network n : hw.networks) {
@@ -99,6 +102,18 @@ final class ValidationReport {
                 devices.add(map("bus", d.bus, "name", d.name, "vendor", d.vendor, "category", d.category));
             }
         }
+        long total = 0;
+        long free = 0;
+        for (Hardware.Volume v : hw.volumes) {
+            if (v.driveId != null) { // not network folders
+                total += v.totalBytes;
+                free += v.freeBytes;
+            }
+        }
+        List<Object> slots = new ArrayList<>();
+        for (Hardware.Slot s : hw.board.slots) {
+            slots.add(map("name", s.name, "type", s.type, "inUse", s.inUse));
+        }
         Hardware.Os os = hw.os;
         Hardware.Cpu cpu = hw.cpu;
         Hardware.Board board = hw.board;
@@ -109,15 +124,17 @@ final class ValidationReport {
                         "desktop", os.desktop, "displayServer", os.displayServer, "firmwareMode", os.firmwareMode, "secureBoot", os.secureBoot,
                         "tpm", os.tpm, "hypervisor", os.hypervisor),
                 "cpu", map("name", cpu.name, "vendor", cpu.vendor, "microarchitecture", cpu.microarchitecture, "socket", cpu.socket,
-                        "packages", cpu.packages, "cores", cpu.cores, "threads", cpu.threads, "performanceCores", cpu.performanceCores,
+                        "packages", cpu.packages, "sockets", cpu.sockets, "cores", cpu.cores, "threads", cpu.threads, "performanceCores", cpu.performanceCores,
                         "efficiencyCores", cpu.efficiencyCores, "baseHz", cpu.baseHz, "maxHz", cpu.maxHz, "l1Bytes", cpu.cacheTotal(1),
-                        "l2Bytes", cpu.cacheTotal(2), "l3Bytes", cpu.cacheTotal(3), "virtualization", cpu.virtualization),
+                        "l2Bytes", cpu.cacheTotal(2), "l3Bytes", cpu.cacheTotal(3), "virtualization", cpu.virtualization,
+                        "features", cpu.features),
                 "gpus", gpus,
                 "memory", map("totalBytes", hw.memory.totalBytes, "slots", hw.memory.slots, "maxCapacityBytes", hw.memory.maxCapacityBytes,
-                        "errorCorrection", hw.memory.errorCorrection, "modules", modules),
+                        "errorCorrection", hw.memory.errorCorrection, "channels", hw.memory.channels, "modules", modules),
                 "board", map("systemVendor", board.systemVendor, "systemModel", board.systemModel, "chassis", board.chassis, "vendor", board.vendor,
-                        "model", board.model, "biosVendor", board.biosVendor, "biosVersion", board.biosVersion, "biosDate", board.biosDate),
+                        "model", board.model, "biosVendor", board.biosVendor, "biosVersion", board.biosVersion, "biosDate", board.biosDate, "slots", slots),
                 "drives", drives,
+                "storage", total == 0 ? null : map("totalBytes", total, "freeBytes", free),
                 "displays", displays,
                 "networks", networks,
                 "battery", battery == null ? null : map("manufacturer", battery.manufacturer, "chemistry", battery.chemistry,

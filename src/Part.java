@@ -148,7 +148,7 @@ final class Part {
     }
 
     private static Part graphics(Hardware.Gpu gpu, int index, List<Report.Section> sections) {
-        String memory = gpu.sharedMemory() ? "Shares system memory" : gpu.vramBytes == null ? null : gigabytes(gpu.vramBytes) + " memory";
+        String memory = gpu.sharedMemory() ? "Shares system memory" : gpu.vramBytes == null ? null : gigabytes(gpu.vramBytes) + " " + (gpu.memoryType == null ? "memory" : gpu.memoryType);
         Part p = new Part("gpu" + index, "Graphics", or(gpu.name, "Graphics"),
                 Ui.dots(memory, gpu.architecture, gpu.driverVersion == null ? null : "Driver " + gpu.driverVersion),
                 Ui.Art.of(InfoPanel.getGpuIcon(or(gpu.vendor, "") + " " + or(gpu.name, "")), Glyph.GPU), sections);
