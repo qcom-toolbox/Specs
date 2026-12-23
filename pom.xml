@@ -6,7 +6,7 @@
 
     <groupId>com.qcom-toolbox</groupId>
     <artifactId>specs</artifactId>
-    <version>3.0.0-beta.2</version>
+    <version>3.0.0-beta.3</version>
     <packaging>jar</packaging>
     <name>Specs</name>
     <description>Show The Specs Of Your computer</description>
