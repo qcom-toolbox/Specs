@@ -220,21 +220,32 @@ final class Ui {
             });
         }
 
+        /** Logos with dark lettering have a lighter version. */
+        private static ImageIcon forDark(ImageIcon logo) {
+            ImageIcon known = LARGE.get("dark " + logo);
+            if (known == null) {
+                String path = logo.toString();
+                String file = path.substring(path.lastIndexOf('/') + 1).replace("%20", " ").replace(" 128x128", "");
+                java.net.URL url = Ui.class.getResource("/icon/dark/" + file);
+                known = url == null ? logo : new ImageIcon(url);
+                LARGE.put("dark " + logo, known);
+            }
+            return known;
+        }
+
         void paint(Graphics2D g, int x, int y, int size) {
             if (logo == null) {
                 round(g, x, y, size, size, size / 5.0, colors().surface3);
                 glyph.paint(g, x + size * 0.18, y + size * 0.18, size * 0.64, colors().accent);
                 return;
             }
+            ImageIcon shown = colors().isDark() ? forDark(logo) : logo;
             // Scaled once to the pixels it will really cover, so it stays sharp on dense screens.
             int pixels = (int) Math.round(size * g.getTransform().getScaleX());
-            Image image = scaled.computeIfAbsent(logo + "@" + pixels, k -> new ImageIcon(
-                    logo.getImage().getScaledInstance(pixels, pixels, Image.SCALE_SMOOTH)).getImage());
-            if (colors().isDark() && seeThrough(image)) {
-                // Several of these logos have black lettering.
-                round(g, x, y, size, size, size / 6.0, Color.WHITE);
-                int inset = size / 11;
-                g.drawImage(image, x + inset, y + inset, size - inset * 2, size - inset * 2, null);
+            Image image = scaled.computeIfAbsent(shown + "@" + pixels, k -> new ImageIcon(
+                    shown.getImage().getScaledInstance(pixels, pixels, Image.SCALE_SMOOTH)).getImage());
+            if (seeThrough(image)) {
+                g.drawImage(image, x, y, size, size, null);
                 return;
             }
             Shape clip = g.getClip();
