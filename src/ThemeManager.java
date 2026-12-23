@@ -101,41 +101,41 @@ public final class ThemeManager {
         }
     }
 
-    // The modern view borrows its colours from a circuit board: green solder mask and copper.
+    // The modern view: neutral greys, blue, and copper as the second colour in graphs.
     private static final Palette MODERN_LIGHT_PALETTE = new Palette(
-            new Color(0xEFF2F1),
+            new Color(0xF1F3F6),
             new Color(0xFFFFFF),
-            new Color(0x15201D),
-            new Color(0x566661),
-            new Color(0xDAE1DE),
+            new Color(0x161B22),
+            new Color(0x5A6472),
+            new Color(0xDCE1E8),
             new Color(0xFFFFFF),
-            new Color(0xEFF2F1),
-            new Color(0x0B7A53),
-            new Color(0xF5F8F7),
-            new Color(0xE3E9E7),
-            new Color(0xD6EBE2),
-            new Color(0x0B7A53),
+            new Color(0xF1F3F6),
+            new Color(0x1F62C9),
+            new Color(0xF6F8FA),
+            new Color(0xE5E9EF),
+            new Color(0xDDE8FA),
+            new Color(0x1F62C9),
             new Color(0x9A6700),
             new Color(0xC23B2E),
             new Color(0xB4602A)
     );
 
     private static final Palette MODERN_DARK_PALETTE = new Palette(
-            new Color(0x101514),
-            new Color(0x182020),
-            new Color(0xE7EEEB),
-            new Color(0x98A8A3),
-            new Color(0x283331),
-            new Color(0x182020),
-            new Color(0x101514),
-            new Color(0x43C48C),
-            new Color(0x1E2827),
-            new Color(0x2A3634),
-            new Color(0x1C3B2F),
-            new Color(0x43C48C),
+            new Color(0x101318),
+            new Color(0x181C23),
+            new Color(0xE8EBF0),
+            new Color(0x9AA4B2),
+            new Color(0x2A303A),
+            new Color(0x181C23),
+            new Color(0x101318),
+            new Color(0x5593EC),
+            new Color(0x1F242C),
+            new Color(0x2B323D),
+            new Color(0x1D304D),
+            new Color(0x5593EC),
             new Color(0xE0A93B),
             new Color(0xF0776A),
-            new Color(0xE0945A)
+            new Color(0xCB7D42)
     );
 
     private static final Path PREFERENCES_PATH = Path.of(
